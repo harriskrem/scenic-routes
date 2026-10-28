@@ -17,7 +17,6 @@ def test_routes_and_validation(tiny_graph):
         for value in ['bad', '0,0', 'nan,23.73', '37.97,23.73,4']:
             assert client.get('/api/route', params={'from': value, 'to': coordinates[1]}).status_code == 422
         assert client.get('/api/route', params={'from': coordinates[0], 'to': coordinates[1], 'detour': 2.1}).status_code == 422
-        assert client.get('/').status_code == 200
         assert client.get('/api/search?q=ab').status_code == 422
 
 
@@ -28,6 +27,29 @@ def test_missing_dataset_is_actionable(monkeypatch):
         response = client.get('/api/route?from=37.97,23.73&to=37.98,23.74')
         assert response.status_code == 503
         assert 'Build' in response.json()['detail']
+
+
+def test_built_frontend_does_not_shadow_api_or_mask_missing_pages(tmp_path, monkeypatch, tiny_graph):
+    monkeypatch.setattr('scenic.api.ROOT', tmp_path)
+    frontend = tmp_path / 'dist'
+    frontend.mkdir()
+    (frontend / 'index.html').write_text('<!doctype html><h1>Scenic walks in Athens</h1>')
+    (frontend / 'app.js').write_text('/* built asset */')
+    with TestClient(create_app(Router(tiny_graph))) as client:
+        assert 'Scenic walks in Athens' in client.get('/').text
+        assert client.get('/app.js').status_code == 200
+        assert client.get('/api/health').json()['status'] == 'ready'
+        assert client.get('/missing-page').status_code == 404
+        assert client.get('/api/missing').status_code == 404
+
+
+def test_missing_frontend_build_keeps_api_available(tmp_path, monkeypatch, tiny_graph):
+    monkeypatch.setattr('scenic.api.ROOT', tmp_path)
+    with TestClient(create_app(Router(tiny_graph))) as client:
+        response = client.get('/')
+        assert response.status_code == 503
+        assert 'npm ci &amp;&amp; npm run build' in response.text
+        assert client.get('/api/health').json()['status'] == 'ready'
 
 
 def test_geocoder_cache_bounds_and_identification(tmp_path):

@@ -7,3 +7,9 @@ backend/data/
 node_modules/
 test-results/
 *.log
+dist/
+.prerender/
+playwright-report/
+.env
+.env.local
+.env.*.local

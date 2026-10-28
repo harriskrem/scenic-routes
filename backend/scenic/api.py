@@ -9,7 +9,7 @@ import osmnx as ox
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from .config import BBOX, DATA_DIR, ROOT
@@ -91,7 +91,17 @@ def create_app(router=None, manifest=None):
         except (httpx.HTTPError, KeyError, TypeError) as exc:
             raise HTTPException(502, "Place search is unavailable. Try again later or select a point on the map.") from exc
 
-    app.mount("/", StaticFiles(directory=ROOT / "frontend", html=True), name="frontend")
+    frontend = ROOT / "dist"
+    if (frontend / "index.html").is_file():
+        app.mount("/", StaticFiles(directory=frontend, html=True), name="frontend")
+    else:
+        @app.get("/", response_class=HTMLResponse, status_code=503)
+        def frontend_not_built():
+            return ("<!doctype html><html lang='en'><title>Build Scenic Routes</title>"
+                    "<h1>The frontend has not been built</h1>"
+                    "<p>Run <code>npm ci &amp;&amp; npm run build</code> in the project folder, "
+                    "then restart this server. For frontend development, run <code>npm run dev</code> "
+                    "and open port 5173.</p></html>")
     return app
 
 

@@ -70,6 +70,7 @@ button:hover {
 }
 
 [hidden] {
+  /* biome-ignore lint/complexity/noImportantStyles: The hidden attribute must hide content regardless of component styles. */
   display:none!important;
 }
 
@@ -443,6 +444,7 @@ h2 {
   flex:1;
 }
 
+/* biome-ignore lint/style/noDescendingSpecificity: These selectors target different controls; keep styles grouped by component. */
 .suggestion strong {
   font-size:12px;
   font-weight:500;
@@ -648,18 +650,24 @@ h2 {
 }
 
 .maplibregl-ctrl-group {
+  /* biome-ignore lint/complexity/noImportantStyles: Override MapLibre control styles to preserve the application theme. */
   background:var(--paper)!important;
   border:1px solid var(--line);
+  /* biome-ignore lint/complexity/noImportantStyles: Override MapLibre control styles to preserve the application theme. */
   box-shadow:none!important;
 }
 
 .maplibregl-ctrl-group button {
+  /* biome-ignore lint/complexity/noImportantStyles: Override MapLibre control styles to preserve the application theme. */
   width:34px!important;
+  /* biome-ignore lint/complexity/noImportantStyles: Override MapLibre control styles to preserve the application theme. */
   height:36px!important;
 }
 
 .maplibregl-ctrl-attrib {
+  /* biome-ignore lint/complexity/noImportantStyles: Override MapLibre control styles to preserve the application theme. */
   font:10px var(--body)!important;
+  /* biome-ignore lint/complexity/noImportantStyles: Override MapLibre control styles to preserve the application theme. */
   background:#f6f3e9e8!important;
 }
 
@@ -696,6 +704,7 @@ h2 {
   color:var(--ink);
 }
 
+/* biome-ignore lint/style/noDescendingSpecificity: These selectors target different controls; keep styles grouped by component. */
 .maplibregl-popup-content strong {
   font-family:var(--display);
   font-size:19px;
@@ -761,6 +770,7 @@ h2 {
   width:15px;
 }
 
+/* biome-ignore lint/style/noDescendingSpecificity: These selectors target different controls; keep styles grouped by component. */
 .route-option strong {
   font-size:29px;
   line-height:1.2;
@@ -864,6 +874,7 @@ h2 {
   counter-reset:places;
 }
 
+/* biome-ignore lint/style/noDescendingSpecificity: These selectors target different controls; keep styles grouped by component. */
 .places-list li {
   counter-increment:places;
   border-top:1px solid var(--line);
@@ -891,6 +902,7 @@ h2 {
   color:var(--rust);
 }
 
+/* biome-ignore lint/style/noDescendingSpecificity: These selectors target different controls; keep styles grouped by component. */
 .places-list strong {
   font-size:12px;
   display:block;
@@ -1095,8 +1107,11 @@ h2 {
 
 @media(prefers-reduced-motion:reduce) {
   *,*::before,*::after {
+    /* biome-ignore lint/complexity/noImportantStyles: Always honor the user preference for reduced motion. */
     animation:none!important;
+    /* biome-ignore lint/complexity/noImportantStyles: Always honor the user preference for reduced motion. */
     transition:none!important;
+    /* biome-ignore lint/complexity/noImportantStyles: Always honor the user preference for reduced motion. */
     scroll-behavior:auto!important;
   }
 }

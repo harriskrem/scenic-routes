@@ -4,19 +4,23 @@ A local, mobile-first walking map for visitors who would rather take a pleasant 
 
 ## Run it
 
-On this machine, the virtual environment and Athens dataset have already been built. From the project folder:
+On this machine, the virtual environment and Athens dataset have already been built. Build the Vue frontend once (or after frontend changes), then start the app from the project folder:
 
 ```sh
+npm ci
+npm run build
 PYTHONPATH=backend .venv/bin/python -m uvicorn scenic.api:app --host 127.0.0.1 --port 8000
 ```
 
-Open **http://127.0.0.1:8000**. The same server serves the frontend and API; there is no frontend build step. Stop with Ctrl+C. Run one worker: the geocoding rate limit is shared across requests within that process.
+Open **http://127.0.0.1:8000**. The same server serves the prerendered frontend from `dist/` and the API. Node is needed for development and builds; no Node server runs in production. Stop with Ctrl+C. Run one worker: the geocoding rate limit is shared across requests within that process.
 
 ### From a clean checkout
 
-Prerequisite: **Python 3.12** (the tested version), with pip and venv. On macOS, `brew install python@3.12` supplies it if needed.
+Prerequisites: **Python 3.12** with pip and venv, and **Node.js 22.12+ on the 22.x line or 24+ on the 24.x line** with npm (tested on Node 24.12.0). On macOS, `brew install python@3.12` supplies it if needed.
 
 ```sh
+npm ci
+npm run build
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -r backend/requirements.lock.txt
 PYTHONPATH=backend .venv/bin/python -m scenic.build_graph
@@ -26,7 +30,31 @@ PYTHONPATH=backend .venv/bin/python -m uvicorn scenic.api:app --host 127.0.0.1 -
 
 The first data build downloads central Athens from OpenStreetMap through Overpass and may take several minutes. If the public server is busy, wait and rerun the build. Completed downloads are reused. The server never downloads the graph at startup; a missing dataset produces an actionable message. Restart the server after rebuilding data.
 
-`requirements.txt` contains direct dependencies; `requirements.lock.txt` pins the tested environment. MapLibre is pinned to **5.6.1** in the HTML.
+`requirements.txt` contains direct dependencies; `requirements.lock.txt` pins the tested environment. Frontend versions are pinned in `package.json` and `package-lock.json`: Vue **3.5.44**, Vite **8.3.5**, and MapLibre **6.16.0**. MapLibre is bundled locally and loaded after the page mounts; it no longer depends on a CDN script.
+
+### Frontend development
+
+Keep the Python server above running on port 8000. In a second terminal:
+
+```sh
+npm run dev
+```
+
+Open **http://127.0.0.1:5173** for Vue hot updates. Vite proxies `/api` to port 8000; set `API_PROXY_TARGET` if the backend runs elsewhere. The development page mounts Vue in the browser. Use **`npm run build` and port 8000** to verify prerendering and production hydration. If the backend was started before the first build, restart it afterward. The API remains available when the frontend is not built; `/` returns a 503 with build instructions.
+
+`npm run preview` serves the built frontend on port 4173 with the same API proxy. Built assets can also be served directly by FastAPI, preserving the single-origin launch.
+
+### Prerendering and SEO
+
+`npm run build` type-checks the app, builds browser assets, renders the initial Vue page at build time, and writes the resulting HTML to `dist/index.html`. The temporary server bundle is removed afterward. The heading, introductory copy, five suggested walks, attribution, and explanatory content are in the initial HTML without JavaScript. The browser hydrates that same content; MapLibre starts only after mounting. Custom route results are calculated on demand and are not prerendered.
+
+The initial HTML includes a descriptive title, description, and social-sharing metadata. When a public domain is chosen, build with its origin:
+
+```sh
+SITE_URL=https://your-domain.example npm run build
+```
+
+Replace the example with the actual domain. This adds a canonical URL, `og:url`, and a one-page `sitemap.xml`; `robots.txt` references the sitemap and excludes `/api/`. With no `SITE_URL`, the build omits canonical/URL tags and the sitemap instead of inventing a production domain. Only root-path hosting is supported. Unknown paths return 404, not the app shell. Rebuild whenever public content changes. No public deployment or search-engine indexing is part of this local migration.
 
 ### Phone testing
 
@@ -41,7 +69,7 @@ The page adapts to phone widths. To open it on a physical phone on your trusted 
 - **Street scores** shows the heatmap. Click a colored street to inspect its score; turn the layer off to select endpoints there.
 - Rust-colored dotted lines show gaps between chosen points and nearby graph junctions. These links are **not validated walking paths** and are excluded from route distance/time. A point more than 200 m from the connected walking network is rejected.
 
-Internet is needed for map tiles, MapLibre/fonts, and uncached place searches. Route calculations use the local dataset. This is route planning, not live turn-by-turn navigation; stops, hill effort, closures, and current access are not included.
+Internet is needed for map tiles, fonts, and uncached place searches. Route calculations use the local dataset. This is route planning, not live turn-by-turn navigation; stops, hill effort, closures, and current access are not included.
 
 ## Build plan and architecture
 
@@ -52,7 +80,7 @@ flowchart LR
   A --> S[Metric street scoring]
   S --> G[Scored GraphML + heatmap]
   G --> F[FastAPI / NetworkX routing]
-  F --> U[Mobile-first MapLibre interface]
+  F --> U[Prerendered Vue interface + MapLibre]
   N[Nominatim] --> C[Rate-limited search + disk cache]
   C --> U
 ```
@@ -92,11 +120,28 @@ The CRS is appropriate for Athens; a bounding box elsewhere requires revisiting 
 ## Verification
 
 ```sh
+npm run lint
+npm test
+npm run build
 .venv/bin/python -m pytest -q
 PYTHONPATH=backend .venv/bin/python -m scenic.validate_athens
 ```
 
-Tests cover scenic limits, parallel-edge selection, score bounds, public-access filtering, traffic alignment, POI deduplication, GraphML round-trips, API errors, and search caching/rate limiting. Five real-data tests run when a dataset is present and skip otherwise. The validation command records timings, street names, places, warnings, and geometries in `backend/data/validation.json` and `validation.geojson` for inspection.
+Biome 2.6.3 checks frontend TypeScript, Vue components, HTML, CSS, build scripts, and configuration. `npm run lint` fails on warnings as well as errors; `npm run lint:fix` applies safe fixes. Vue template support is experimental, so `vue-tsc` remains part of the build. Local CSS suppressions document intentional hidden/reduced-motion rules and MapLibre styling overrides.
+
+Frontend tests cover request cancellation, stale responses, slider debounce, invalid endpoints, and map component lifecycle. Browser tests use the built app with the cached Athens dataset and external map tiles:
+
+```sh
+# Start the built app on port 8000 first.
+npx playwright install chromium
+npm run test:e2e
+# Alternatively, use an installed Google Chrome:
+PLAYWRIGHT_CHANNEL=chrome npm run test:e2e
+```
+
+Use `TEST_BASE_URL` for a different server address. Browser checks cover JavaScript-disabled content, hydration, all five example walks, mobile map clicks and dragging, keyboard search, route controls, heatmap, warnings, places, and error recovery. Search UI tests use controlled responses rather than repeatedly querying Nominatim. The Python suite tests the real search adapter's caching and rate limiter. Screenshots are saved to `docs/vue-desktop.png` and `docs/vue-mobile.png`; original screenshots remain unchanged.
+
+Backend tests cover scenic limits, parallel-edge selection, score bounds, public-access filtering, traffic alignment, POI deduplication, GraphML round-trips, API errors, and search caching/rate limiting. Five real-data tests run when a dataset is present and skip otherwise. The validation command records timings, street names, places, warnings, and geometries in `backend/data/validation.json` and `validation.geojson` for inspection.
 
 ## Data and service etiquette
 

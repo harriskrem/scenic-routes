@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+.pytest_cache/
+backend/data/
+*.pyc
+.DS_Store
+node_modules/
+test-results/
+*.log

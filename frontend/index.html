@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f6f3e9">
+  <meta name="description" content="Find the nicer way through Athens. Walking routes for a little more discovery, within the extra distance you choose.">
+  <title>Scenic Routes — Athens on foot</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="https://unpkg.com/maplibre-gl@5.6.1/dist/maplibre-gl.js"></script>
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <main class="app">
+    <section class="map-region" aria-label="Interactive walking map of Athens">
+      <div id="map"></div>
+      <div class="map-heading"><span class="location-dot"></span> ATHENS, ON FOOT <span class="map-heading-rule"></span> ΑΘΗΝΑ</div>
+      <div class="map-tools">
+        <button id="heatmap-toggle" class="map-button" aria-pressed="false"><span class="heatmap-icon" aria-hidden="true">≋</span> Street scores</button>
+        <button id="fit-map" class="map-button square-button" aria-label="Fit walk or Athens area" title="Fit walk or Athens area">⌖</button>
+      </div>
+      <div id="map-hint" class="map-hint">Choose a starting point on the map</div>
+      <div class="map-legend" id="map-legend"><span><i class="scenic-line"></i>Scenic</span><span><i class="fast-line"></i>Shortest</span></div>
+      <div class="heatmap-legend" id="heatmap-legend" hidden><span>Less scenic</span><i></i><span>More scenic</span></div>
+      <div class="map-failure" id="map-failure" role="alert" hidden>Couldn’t load the map. Check your internet connection, then reload this page.</div>
+    </section>
+
+    <aside class="panel" aria-label="Plan a scenic walk">
+      <header class="brand">
+        <svg class="brand-mark" viewBox="0 0 42 48" fill="none" aria-hidden="true"><path d="M7 40V24C7 14 13 7 21 7s14 7 14 17v16M15 40V24c0-6 2-9 6-9s6 3 6 9v16M4 40h34" stroke="currentColor" stroke-width="2.4"/><path d="M21 4V1M5 11 2 8M37 11l3-3" stroke="currentColor" stroke-width="2"/></svg>
+        <div><a href="/" class="brand-name">Scenic Routes<span class="brand-period">.</span></a><p>A LITTLE LONGER. A LOT MORE ATHENS.</p></div>
+        <span class="edition">01<br><small>ATH</small></span>
+      </header>
+
+      <div class="panel-content">
+        <section class="planner" aria-labelledby="planner-heading">
+          <div class="eyebrow">THE WALK IS PART OF THE DAY</div>
+          <h1 id="planner-heading">Take the nicer way.</h1>
+          <p class="intro">Quiet streets, a patch of green, something worth stopping for.</p>
+
+          <div class="endpoint-fields">
+            <form class="endpoint-form" id="from-form" autocomplete="off">
+              <label class="point-badge" for="from-input">A</label>
+              <div class="input-wrap"><label class="field-label" for="from-input">START YOUR WALK</label><input id="from-input" type="search" placeholder="Place or point on the map" minlength="3" maxlength="120" aria-controls="from-results"></div>
+              <button type="submit" class="search-button" aria-label="Search starting place"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></button>
+            </form>
+            <ul class="search-results" id="from-results" aria-label="Starting place results" hidden></ul>
+            <div class="endpoint-divider"><span></span><button id="swap" aria-label="Swap start and destination" title="Swap start and destination">⇅</button></div>
+            <form class="endpoint-form" id="to-form" autocomplete="off">
+              <label class="point-badge destination" for="to-input">B</label>
+              <div class="input-wrap"><label class="field-label" for="to-input">WHERE TO?</label><input id="to-input" type="search" placeholder="Your destination" minlength="3" maxlength="120" aria-controls="to-results"></div>
+              <button type="submit" class="search-button" aria-label="Search destination"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></button>
+            </form>
+            <ul class="search-results" id="to-results" aria-label="Destination results" hidden></ul>
+          </div>
+
+          <div class="detour-heading"><label for="detour">Room to wander</label><output id="detour-value" for="detour">30% extra</output></div>
+          <input id="detour" type="range" min="1" max="2" step="0.05" value="1.3" aria-valuetext="Up to 30 percent extra distance">
+          <div class="range-labels"><span>Direct</span><span>Up to twice as far</span></div>
+          <p class="distance-note">A limit on extra distance, not extra time spent exploring.</p>
+          <button class="primary-button" id="find-route"><span id="find-label">Find my scenic walk</span><span aria-hidden="true">↗</span></button>
+          <p id="status" class="status" role="status" aria-live="polite">Choose two places, or try a walk below.</p>
+        </section>
+
+        <section id="route-results" class="route-results" aria-label="Your walking routes" hidden>
+          <div class="section-heading"><h2>Your walk, with a little more.</h2><button class="text-button" id="clear-route">Reset</button></div>
+          <div class="comparison">
+            <div class="route-option"><span class="route-label"><i class="fast-line"></i>Shortest</span><strong id="fast-time"></strong><span id="fast-distance"></span></div>
+            <div class="route-option scenic-option"><span class="route-label"><i class="scenic-line"></i>Scenic</span><strong id="scenic-time"></strong><span id="scenic-distance"></span></div>
+          </div>
+          <p class="route-benefit" id="route-benefit"></p>
+          <div class="route-traits" id="route-traits"></div>
+          <p class="time-note">Walking time at an easy pace, without stops. Hills and stairs can add time.</p>
+          <div class="snap-note" id="snap-note" hidden></div>
+          <details class="walk-warnings" id="walk-warnings" hidden><summary>Before you set off</summary><ul id="warning-list"></ul></details>
+          <div class="places-header"><h3>Along the way</h3><span id="places-count"></span></div>
+          <p class="places-intro">Places near your path. Tap one to take a look.</p>
+          <ol class="places-list" id="places-list"></ol>
+          <button class="text-button show-more" id="show-more" hidden>Show all places</button>
+        </section>
+
+        <section class="suggestions" id="suggestions" aria-labelledby="suggestions-title">
+          <div class="section-heading"><h2 id="suggestions-title">A good place to start</h2><span class="small-arrow" aria-hidden="true">↙</span></div>
+          <button class="suggestion" data-example="0"><span class="suggestion-number">01</span><span><strong>Around the ancient city</strong><small>Thiseio → Acropolis Museum</small></span><span aria-hidden="true">↗</span></button>
+          <button class="suggestion" data-example="1"><span class="suggestion-number">02</span><span><strong>A green pause in the city</strong><small>Syntagma → Panathenaic Stadium</small></span><span aria-hidden="true">↗</span></button>
+          <button class="suggestion" data-example="3"><span class="suggestion-number">03</span><span><strong>From the square to the city’s west</strong><small>Syntagma → Gazi / Technopolis</small></span><span aria-hidden="true">↗</span></button>
+          <details class="extra-walks"><summary>Two more city walks</summary>
+            <button class="suggestion" data-example="2"><span class="suggestion-number">04</span><span><strong>Into the old city</strong><small>Omonia → Acropolis Museum</small></span><span aria-hidden="true">↗</span></button>
+            <button class="suggestion" data-example="4"><span class="suggestion-number">05</span><span><strong>Down to the old market</strong><small>Kolonaki Square → Monastiraki</small></span><span aria-hidden="true">↗</span></button>
+          </details>
+        </section>
+        <footer class="panel-footer"><span>Made for wandering.</span><p>Central Athens · Public paths · Stairs possible</p><details><summary>About this map</summary><p>Scenic scores combine pedestrian streets, culture, greenery, squares, archaeology, and lower traffic exposure. They are estimates from mapped features, not live street conditions.</p><p>Routes compare public walking paths between nearby junctions. Opening hours and access may change. The shortest route can also be the nicest.</p><p>Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a> · <a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a>. Search is submitted to Nominatim only when you press search. <a href="https://operations.osmfoundation.org/policies/nominatim/" target="_blank" rel="noreferrer">Search policy</a>.</p></details></footer>
+      </div>
+    </aside>
+  </main>
+</body>
+</html>

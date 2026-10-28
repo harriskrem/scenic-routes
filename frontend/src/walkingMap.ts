@@ -3,21 +3,26 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import type { GeoJSONSource, Marker, Popup } from 'maplibre-gl';
 import type { FeatureCollection, LineString } from 'geojson';
 import { json, errorMessage } from './api';
-import type { Bbox, Coordinates, Endpoint, Place, Points, Route } from './types';
+import type { Bbox, Coordinates, Endpoint, Place, Points, Route, RouteSelection } from './types';
 
 export interface MapSnapshot {
   points: Points;
+  editable: boolean;
   route: Route | null;
+  selection: RouteSelection;
   bbox: Bbox;
   active: Endpoint;
 }
 interface Events {
   select: (index: Endpoint, point: Coordinates) => boolean;
   dragStart: () => void;
+  place: (id: Place['id'] | null) => void;
   ready: () => void;
   failure: (failed: boolean) => void;
   report: (message: string, error?: boolean) => void;
 }
+// Above the route-fit cap of 16, so a mobile overview always starts with dots.
+const PLACE_NUMBER_ZOOM = 16.5;
 const empty = (): FeatureCollection<LineString> => ({ type: 'FeatureCollection', features: [] });
 const feature = (geometry: LineString) => ({ type: 'Feature' as const, geometry, properties: {} });
 
@@ -30,6 +35,7 @@ export function createWalkingMap(container: HTMLElement, initial: MapSnapshot, e
   let heatmap = false;
   let popup: Popup | undefined;
   const markers: (Marker | undefined)[] = [];
+  const placeMarkers: { id: Place['id']; marker: Marker; element: HTMLButtonElement }[] = [];
   const heatmapController = new AbortController();
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const duration = () => (reducedMotion.matches ? 0 : 700);
@@ -43,6 +49,12 @@ export function createWalkingMap(container: HTMLElement, initial: MapSnapshot, e
     attributionControl: {},
   });
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+  function syncPlaceDetail() {
+    if (disposed) return;
+    container.classList.toggle('places-zoomed-out', map.getZoom() < PLACE_NUMBER_ZOOM);
+  }
+  map.on('zoom', syncPlaceDetail);
+  syncPlaceDetail();
 
   function drawRoute() {
     if (!ready || disposed) return;
@@ -51,6 +63,17 @@ export function createWalkingMap(container: HTMLElement, initial: MapSnapshot, e
         snapshot.route ? feature(snapshot.route[name].geometry) : empty(),
       );
     }
+    for (const name of ['fastest', 'scenic'] as const) {
+      const selected = name === snapshot.selection;
+      map.setPaintProperty(`${name}-line`, 'line-width', selected ? 5 : 3);
+      map.setPaintProperty(`${name}-line`, 'line-opacity', selected ? 1 : 0.45);
+      map.setPaintProperty(`${name}-casing`, 'line-width', selected ? 9 : 6);
+      map.moveLayer(`${name}-casing`, 'connector-lines');
+      map.moveLayer(`${name}-line`, 'connector-lines');
+    }
+    // Draw the selected path above the alternative, including shared segments.
+    map.moveLayer(`${snapshot.selection}-casing`, 'connector-lines');
+    map.moveLayer(`${snapshot.selection}-line`, 'connector-lines');
     const connectors = empty();
     const route = snapshot.route;
     if (route)
@@ -64,6 +87,65 @@ export function createWalkingMap(container: HTMLElement, initial: MapSnapshot, e
       });
     (map.getSource('connectors') as GeoJSONSource).setData(connectors);
   }
+  function highlightPlace(id: Place['id'] | null) {
+    for (const entry of placeMarkers) {
+      const selected = entry.id === id;
+      entry.element.classList.toggle('selected', selected);
+      entry.element.setAttribute('aria-pressed', String(selected));
+    }
+    events.place(id);
+  }
+  function showPlace(place: Place) {
+    if (disposed) return;
+    popup?.remove();
+    map.flyTo({ center: place.coordinates, zoom: PLACE_NUMBER_ZOOM, duration: duration() });
+    const content = document.createElement('div');
+    const title = document.createElement('strong');
+    const subtitle = document.createElement('small');
+    title.textContent = place.name;
+    subtitle.textContent = `${place.type.replaceAll('_', ' ')} · near the route`;
+    content.append(title, subtitle);
+    const nextPopup = new maplibregl.Popup({ offset: 22 })
+      .setLngLat(place.coordinates)
+      .setDOMContent(content)
+      .addTo(map);
+    popup = nextPopup;
+    nextPopup.on('close', () => {
+      if (popup !== nextPopup) return;
+      popup = undefined;
+      highlightPlace(null);
+    });
+    highlightPlace(place.id);
+  }
+  function clearPlaces() {
+    popup?.remove();
+    popup = undefined;
+    for (const entry of placeMarkers) entry.marker.remove();
+    placeMarkers.length = 0;
+    highlightPlace(null);
+  }
+  function syncPlaces() {
+    clearPlaces();
+    const places = snapshot.route?.[snapshot.selection].pois ?? [];
+    places.forEach((place, index) => {
+      const element = document.createElement('button');
+      element.type = 'button';
+      element.className = 'place-pin';
+      const badge = document.createElement('span');
+      badge.className = 'place-badge';
+      badge.textContent = String(index + 1);
+      element.append(badge);
+      element.title = place.name;
+      element.setAttribute('aria-label', `${index + 1}. ${place.name}`);
+      element.setAttribute('aria-pressed', 'false');
+      element.addEventListener('click', (event) => {
+        event.stopPropagation();
+        showPlace(place);
+      });
+      const marker = new maplibregl.Marker({ element }).setLngLat(place.coordinates).addTo(map);
+      placeMarkers.push({ id: place.id, marker, element });
+    });
+  }
   function syncMarkers() {
     snapshot.points.forEach((point, position) => {
       const index = position as Endpoint;
@@ -73,18 +155,36 @@ export function createWalkingMap(container: HTMLElement, initial: MapSnapshot, e
         return;
       }
       if (markers[index]) {
-        markers[index].setLngLat(point);
+        markers[index].setLngLat(point).setDraggable(snapshot.editable);
+        const element = markers[index].getElement();
+        element.classList.toggle('locked', !snapshot.editable);
+        element.title = snapshot.editable
+          ? index === 0
+            ? 'Drag the starting point'
+            : 'Drag the destination'
+          : index === 0
+            ? 'Starting point'
+            : 'Destination';
         return;
       }
       const element = document.createElement('div');
-      element.className = `map-pin ${index === 0 ? 'start' : ''}`;
+      element.className = `map-pin ${index === 0 ? 'start' : ''} ${snapshot.editable ? '' : 'locked'}`;
       element.textContent = index === 0 ? 'A' : 'B';
-      element.title = index === 0 ? 'Drag the starting point' : 'Drag the destination';
-      const marker = new maplibregl.Marker({ element, draggable: true })
+      element.title = snapshot.editable
+        ? index === 0
+          ? 'Drag the starting point'
+          : 'Drag the destination'
+        : index === 0
+          ? 'Starting point'
+          : 'Destination';
+      const marker = new maplibregl.Marker({ element, draggable: snapshot.editable })
         .setLngLat(point)
         .addTo(map);
-      marker.on('dragstart', events.dragStart);
+      marker.on('dragstart', () => {
+        if (snapshot.editable) events.dragStart();
+      });
       marker.on('dragend', () => {
+        if (!snapshot.editable) return;
         const position = marker.getLngLat();
         const previous = snapshot.points[index];
         if (!events.select(index, [position.lng, position.lat]) && previous)
@@ -172,6 +272,7 @@ export function createWalkingMap(container: HTMLElement, initial: MapSnapshot, e
   map.on('click', (event) => {
     if (
       disposed ||
+      !snapshot.editable ||
       (event.originalEvent.target as Element | null)?.closest(
         '.maplibregl-marker, .maplibregl-popup',
       )
@@ -193,43 +294,24 @@ export function createWalkingMap(container: HTMLElement, initial: MapSnapshot, e
   });
   observer.observe(container);
   syncMarkers();
+  syncPlaces();
 
   return {
     update(next: MapSnapshot) {
       if (disposed) return;
       const changedRoute = snapshot.route !== next.route;
+      const changedSelection = snapshot.selection !== next.selection;
       snapshot = next;
       syncMarkers();
       drawRoute();
-      if (changedRoute) {
-        popup?.remove();
-        popup = undefined;
-        if (next.route && ready) fitView();
-      }
+      if (changedRoute || changedSelection) syncPlaces();
+      if (changedRoute && next.route && ready) fitView();
     },
     fit: fitView,
     flyTo(coordinates: Coordinates) {
       if (!disposed) map.flyTo({ center: coordinates, zoom: 15, duration: duration() });
     },
-    showPlace(place: Place) {
-      if (disposed) return;
-      popup?.remove();
-      map.flyTo({
-        center: place.coordinates,
-        zoom: 16.5,
-        duration: reducedMotion.matches ? 0 : 700,
-      });
-      const content = document.createElement('div'),
-        title = document.createElement('strong'),
-        subtitle = document.createElement('small');
-      title.textContent = place.name;
-      subtitle.textContent = `${place.type.replaceAll('_', ' ')} · near the route`;
-      content.append(title, subtitle);
-      popup = new maplibregl.Popup({ offset: 12 })
-        .setLngLat(place.coordinates)
-        .setDOMContent(content)
-        .addTo(map);
-    },
+    showPlace,
     async toggleHeatmap(): Promise<boolean> {
       if (!ready || disposed) {
         events.report('The map is still loading. Try again in a moment.');
@@ -290,10 +372,11 @@ export function createWalkingMap(container: HTMLElement, initial: MapSnapshot, e
       disposed = true;
       heatmapController.abort();
       observer.disconnect();
+      container.classList.remove('places-zoomed-out');
       markers.forEach((marker) => {
         marker?.remove();
       });
-      popup?.remove();
+      clearPlaces();
       map.remove();
     },
   };

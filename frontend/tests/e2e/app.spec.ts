@@ -10,8 +10,9 @@ async function openApp(page: Page) {
 async function example(page: Page, index = 0) {
   if (index === 2 || index === 4) await page.locator('.extra-walks summary').click();
   await page.locator(`[data-example="${index}"]`).click();
+  await page.locator('#find-route').click();
   await expect(page.locator('#status')).toHaveText(
-    'Your walk is ready. Drag either pin to change it.',
+    'Your walk is ready. Select a route or explore nearby places.',
     { timeout: 30_000 },
   );
   await expect(page.locator('#route-results')).toBeVisible();
@@ -53,7 +54,7 @@ test('hydrates cleanly and runs all five Athens walks, swaps, slider, places, he
     if (/hydration/i.test(message.text())) errors.push(message.text());
   });
   await openApp(page);
-  await page.screenshot({ path: 'docs/vue-desktop.png' });
+  await page.screenshot({ path: '/tmp/scenic-routes-desktop-initial.png' });
   for (const index of [0, 1, 2, 3, 4]) {
     await example(page, index);
     await expect(page.locator('.map-pin')).toHaveCount(2);
@@ -61,7 +62,7 @@ test('hydrates cleanly and runs all five Athens walks, swaps, slider, places, he
     await expect(page.locator('#scenic-distance')).toContainText(/km| m/);
     if (index === 0) {
       await expect(page.locator('.comparison')).toBeInViewport();
-      await page.screenshot({ path: 'docs/street-atlas-desktop.png' });
+      await page.screenshot({ path: '/tmp/scenic-routes-desktop-route.png' });
       await page.locator('#walk-warnings summary').click();
       await expect(page.locator('#warning-list li').first()).toBeVisible();
       if (await page.locator('#show-more').isVisible()) {
@@ -80,17 +81,20 @@ test('hydrates cleanly and runs all five Athens walks, swaps, slider, places, he
   const previous = await page.locator('#from-input').inputValue();
   await page.locator('#swap').click();
   await expect(page.locator('#to-input')).toHaveValue(previous);
+  await expect(page.locator('#route-results')).toHaveCount(0);
+  await page.locator('#find-route').click();
   await expect(page.locator('#status')).toContainText('Your walk is ready.');
+  await page.locator('.distance-settings summary').click();
   const slider = page.locator('#detour');
   await slider.focus();
-  const sliderBefore = await slider.boundingBox();
   await slider.press('ArrowRight');
   await expect(slider).toBeFocused();
+  await expect(page.locator('#route-results')).toHaveCount(0);
+  await page.locator('#find-route').click();
   await expect(page.locator('#status')).toContainText('Your walk is ready.');
-  await expect(slider).toBeFocused();
-  expect((await slider.boundingBox())?.y).toBe(sliderBefore?.y);
   await slider.fill('1');
   await expect(page.locator('#detour-value')).toHaveText('No extra distance');
+  await page.locator('#find-route').click();
   await expect(page.locator('#status')).toContainText('Your walk is ready.');
   await expect(page.locator('#route-benefit')).toContainText('The direct way');
   await page.locator('#heatmap-toggle').click();
@@ -108,13 +112,16 @@ test('phone layout supports map selection, pin dragging and keyboard search with
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openApp(page);
-  await page.screenshot({ path: 'docs/vue-mobile.png' });
+  await page.screenshot({ path: '/tmp/scenic-routes-mobile-initial.png' });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   const canvas = page.locator('#map canvas');
   await canvas.click({ position: { x: 140, y: 180 } });
   await expect(page.locator('#from-input')).toHaveValue('Point on the map');
   await canvas.click({ position: { x: 220, y: 220 } });
+  await expect(page.locator('#route-results')).toHaveCount(0);
+  await page.locator('#find-route').click();
   await expect(page.locator('#status')).toContainText('Your walk is ready.');
+  await page.locator('#change-route').click();
   const pin = await page.locator('.map-pin.start').boundingBox();
   expect(pin).toBeTruthy();
   if (!pin) throw new Error('Starting pin has no bounding box');
@@ -122,6 +129,9 @@ test('phone layout supports map selection, pin dragging and keyboard search with
   await page.mouse.down();
   await page.mouse.move(pin.x + pin.width / 2 + 20, pin.y + pin.height / 2 + 10, { steps: 8 });
   await page.mouse.up();
+  await expect(page.locator('#route-results')).toHaveCount(0);
+  await expect(page.locator('.place-pin')).toHaveCount(0);
+  await page.locator('#find-route').click();
   await expect(page.locator('#status')).toContainText('Your walk is ready.');
   await page.locator('#clear-route').click();
   let requests = 0;
@@ -173,8 +183,94 @@ test('search empty/error and route error states recover without breaking the pla
     }),
   );
   await page.locator('[data-example="0"]').click();
+  await page.locator('#find-route').click();
   await expect(page.locator('#status')).toHaveText('Choose points closer to the walking network.');
   await expect(page.locator('#find-route')).toBeEnabled();
   await page.unroute('**/api/route?*');
   await example(page);
+});
+
+test('phone calculation is explicit and place markers follow the selected route', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openApp(page);
+  let requests = 0;
+  page.on('request', (request) => {
+    if (request.url().includes('/api/route?')) requests++;
+  });
+  await expect(page.locator('#find-route')).toBeDisabled();
+  await page.locator('[data-example="0"]').click();
+  await expect(page.locator('#find-route')).toBeEnabled();
+  expect(requests).toBe(0);
+  await page.getByRole('radio', { name: 'Shortest', exact: true }).check();
+  await expect(page.locator('.distance-settings')).toBeHidden();
+  await page.getByRole('radio', { name: 'Scenic', exact: true }).check();
+  await page.locator('.distance-settings summary').click();
+  await page.locator('#detour').fill('1.5');
+  expect(requests).toBe(0);
+  await page.locator('.distance-settings summary').click();
+  const resultPromise = page.waitForResponse((response) => response.url().includes('/api/route?'));
+  await page.locator('#find-route').click();
+  const result = await (await resultPromise).json();
+  await expect(page.locator('#route-results')).toBeVisible();
+  await expect(page.locator('.place-pin')).toHaveCount(result.scenic.pois.length);
+  await page.screenshot({ path: '/tmp/scenic-routes-mobile-route.png', fullPage: true });
+  const endpoints = await page
+    .locator('.itinerary input')
+    .evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value));
+  await page.locator('#places-list button').first().click();
+  await expect(page.locator('.maplibregl-popup')).toBeInViewport();
+  await expect(page.locator('.place-pin.selected')).toHaveText('1');
+  await expect(page.locator('#places-list button').first()).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('.maplibregl-popup-close-button').click();
+  await page.locator('.place-pin').first().focus();
+  await page.locator('.place-pin').first().press('Enter');
+  await expect(page.locator('.maplibregl-popup')).toBeVisible();
+  expect(
+    await page
+      .locator('.itinerary input')
+      .evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value)),
+  ).toEqual(endpoints);
+  expect(requests).toBe(1);
+  await page.locator('.route-option').nth(1).click();
+  await expect(page.locator('.place-pin')).toHaveCount(result.fastest.pois.length);
+  await expect(page.locator('#places-count')).toHaveText(`${result.fastest.pois.length} nearby`);
+  await expect(page.locator('.maplibregl-popup')).toHaveCount(0);
+  expect(requests).toBe(1);
+  const mapTop = await page
+    .locator('.map-region')
+    .evaluate((el) => el.getBoundingClientRect().top + scrollY);
+  const controlsBottom = await page
+    .locator('.planner-controls')
+    .evaluate((el) => el.getBoundingClientRect().bottom + scrollY);
+  expect(controlsBottom).toBeLessThanOrEqual(mapTop + 1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.locator('#clear-route').click();
+  await expect(page.locator('.place-pin')).toHaveCount(0);
+});
+
+test('calculated routes survive map taps until Change route is pressed', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openApp(page);
+  await example(page);
+  const from = await page.locator('#from-input').inputValue();
+  const to = await page.locator('#to-input').inputValue();
+  const places = await page.locator('.place-pin').count();
+  await page.locator('#map canvas').click({ position: { x: 150, y: 60 } });
+  await expect(page.locator('#route-results')).toBeVisible();
+  await expect(page.locator('#from-input')).toHaveValue(from);
+  await expect(page.locator('#to-input')).toHaveValue(to);
+  await expect(page.locator('.place-pin')).toHaveCount(places);
+  await expect(page.locator('.map-pin.locked')).toHaveCount(2);
+  await page.locator('#change-route').click();
+  await expect(page.locator('#route-results')).toHaveCount(0);
+  await expect(page.locator('#from-input')).toHaveValue(from);
+  await expect(page.locator('#to-input')).toHaveValue(to);
+  await expect(page.locator('.map-pin.locked')).toHaveCount(0);
+  await page.locator('#map canvas').click({ position: { x: 150, y: 60 } });
+  await expect(page.locator('#from-input')).toHaveValue('Point on the map');
+  await page.locator('#find-route').click();
+  await expect(page.locator('#route-results')).toBeVisible();
+  await expect(page.locator('.map-pin.locked')).toHaveCount(2);
 });

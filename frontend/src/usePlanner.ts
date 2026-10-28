@@ -1,6 +1,15 @@
 import { computed, onScopeDispose, reactive, ref, shallowRef } from 'vue';
 import { errorMessage, json } from './api';
-import type { Bbox, Coordinates, Endpoint, Example, Points, Route, SearchPlace } from './types';
+import type {
+  Bbox,
+  Coordinates,
+  Endpoint,
+  Example,
+  Points,
+  Route,
+  RouteSelection,
+  SearchPlace,
+} from './types';
 
 export function usePlanner() {
   const points = ref<Points>([null, null]);
@@ -9,7 +18,10 @@ export function usePlanner() {
   const bbox = ref<Bbox>([23.68, 37.94, 23.78, 38.01]);
   const route = shallowRef<Route | null>(null);
   const detour = ref(1.3);
+  const selection = ref<RouteSelection>('scenic');
+  const hasCalculated = ref(false);
   const busy = ref(false);
+  const canCalculate = computed(() => points.value.every(Boolean) && !busy.value);
   const status = reactive({ message: 'Choose two places, or try a walk below.', error: false });
   const searches = reactive([
     { results: [] as SearchPlace[], visible: false, busy: false },
@@ -21,12 +33,13 @@ export function usePlanner() {
   const searchVersions = [0, 0];
   const searchControllers: (AbortController | undefined)[] = [];
   const healthController = new AbortController();
-  let timer: ReturnType<typeof setTimeout> | undefined;
   const percent = computed(() => Math.round((detour.value - 1) * 100));
   const hint = computed(() =>
-    points.value.every(Boolean)
-      ? 'Drag A or B to adjust your walk'
-      : `Choose ${active.value === 0 ? 'a starting point' : 'a destination'} on the map`,
+    busy.value
+      ? 'Calculating your walk…'
+      : points.value.every(Boolean)
+        ? 'Choose a route preference, then calculate your walk'
+        : `Choose ${active.value === 0 ? 'a starting point' : 'a destination'} on the map`,
   );
 
   function report(message: string, error = false) {
@@ -38,18 +51,13 @@ export function usePlanner() {
     Object.assign(searches[index], { results: [], visible: false, busy: false });
   }
   function invalidateRoute() {
-    clearTimeout(timer);
     routeVersion++;
     routeController?.abort();
     route.value = null;
     busy.value = false;
+    report('Choose a route preference, then calculate your walk.');
   }
-  function setPoint(
-    index: Endpoint,
-    coordinates: Coordinates,
-    label = 'Point on the map',
-    calculate = true,
-  ) {
+  function setPoint(index: Endpoint, coordinates: Coordinates, label = 'Point on the map') {
     if (disposed) return false;
     const [west, south, east, north] = bbox.value;
     if (
@@ -69,8 +77,11 @@ export function usePlanner() {
     points.value[index] = coordinates;
     labels.value[index] = label;
     active.value = points.value[1 - index] ? index : ((1 - index) as Endpoint);
-    if (calculate && points.value.every(Boolean)) void findRoute();
-    else report('Now choose the other end of your walk.');
+    report(
+      points.value.every(Boolean)
+        ? 'Choose a route preference, then calculate your walk.'
+        : 'Now choose the other end of your walk.',
+    );
     return true;
   }
   function edit(index: Endpoint, value: string) {
@@ -140,7 +151,8 @@ export function usePlanner() {
       const result = await json<Route>(`/api/route?${params}`, controller.signal);
       if (disposed || version !== routeVersion) return;
       route.value = result;
-      report('Your walk is ready. Drag either pin to change it.');
+      hasCalculated.value = true;
+      report('Your walk is ready. Select a route or explore nearby places.');
     } catch (error) {
       if (!controller.signal.aborted && version === routeVersion)
         report(errorMessage(error, 'Could not find a route. Please try again.'), true);
@@ -149,15 +161,18 @@ export function usePlanner() {
     }
   }
   function setDetour(value: number) {
+    if (detour.value === value) return;
     detour.value = value;
     invalidateRoute();
-    if (points.value.every(Boolean)) {
-      report('Updating your distance allowance…');
-      timer = setTimeout(findRoute, 220);
-    }
+  }
+  function changeRoute() {
+    invalidateRoute();
+    active.value = 0;
+    report('Choose new points or drag A and B, then recalculate your walk.');
   }
   function reset() {
     invalidateRoute();
+    hasCalculated.value = false;
     points.value = [null, null];
     labels.value = ['', ''];
     active.value = 0;
@@ -172,11 +187,11 @@ export function usePlanner() {
       return;
     }
     const previousLabels = [...labels.value];
-    setPoint(0, to, previousLabels[1], false);
+    setPoint(0, to, previousLabels[1]);
     setPoint(1, from, previousLabels[0]);
   }
   function chooseExample(example: Example) {
-    setPoint(0, example.a, example.names[0], false);
+    setPoint(0, example.a, example.names[0]);
     setPoint(1, example.b, example.names[1]);
   }
   async function loadHealth() {
@@ -211,6 +226,9 @@ export function usePlanner() {
     bbox,
     route,
     detour,
+    selection,
+    hasCalculated,
+    canCalculate,
     busy,
     status,
     searches,
@@ -225,6 +243,7 @@ export function usePlanner() {
     findRoute,
     setDetour,
     reset,
+    changeRoute,
     swap,
     chooseExample,
     loadHealth,

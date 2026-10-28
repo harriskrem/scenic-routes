@@ -73,8 +73,8 @@ describe('planner request lifecycle', () => {
     const fetch = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
     vi.stubGlobal('fetch', fetch);
     const p = planner();
-    p.setPoint(0, examples[0].a, 'A', false);
-    p.setPoint(1, examples[0].b, 'B', false);
+    p.setPoint(0, examples[0].a, 'A');
+    p.setPoint(1, examples[0].b, 'B');
     const oldRoute = p.findRoute();
     const newRoute = p.findRoute();
     second.resolve({ same_route: true });
@@ -86,26 +86,79 @@ describe('planner request lifecycle', () => {
     expect(fetch.mock.calls[0][1].signal.aborted).toBe(true);
   });
 
-  it('debounces the slider, uses lat,lng query coordinates, and clears timers on reset', async () => {
-    vi.useFakeTimers();
+  it('waits for explicit calculation after map/search selection, swaps, examples and slider changes', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(() => new Promise<Response>(() => {}));
     vi.stubGlobal('fetch', fetch);
     const p = planner();
-    p.setPoint(0, examples[0].a, 'A', false);
-    p.setPoint(1, examples[0].b, 'B', false);
+    expect(p.canCalculate.value).toBe(false);
+    p.setPoint(0, examples[0].a);
+    p.setPoint(1, examples[0].b, 'Search result');
+    p.swap();
+    p.chooseExample(examples[0]);
     p.setDetour(1.5);
     p.setDetour(1.8);
-    await vi.advanceTimersByTimeAsync(220);
+    expect(p.canCalculate.value).toBe(true);
+    expect(fetch).not.toHaveBeenCalled();
+    void p.findRoute();
+    expect(p.canCalculate.value).toBe(false);
     expect(fetch).toHaveBeenCalledTimes(1);
     const url = new URL(String(fetch.mock.calls[0][0]), 'http://localhost');
     expect(url.searchParams.get('from')).toBe('37.9767,23.7206');
     expect(url.searchParams.get('detour')).toBe('1.8');
     p.setDetour(2);
+    expect(fetch.mock.calls[0][1]?.signal?.aborted).toBe(true);
+    expect(p.busy.value).toBe(false);
+    expect(p.canCalculate.value).toBe(true);
+    expect(p.status.message).toContain('calculate');
     p.reset();
-    await vi.advanceTimersByTimeAsync(300);
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(p.points.value).toEqual([null, null]);
     expect(p.route.value).toBeNull();
+  });
+
+  it('switches route preference locally and clears results when inputs change', async () => {
+    const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ same_route: true })));
+    vi.stubGlobal('fetch', fetch);
+    const p = planner();
+    p.chooseExample(examples[0]);
+    await p.findRoute();
+    const result = p.route.value;
+    p.selection.value = 'fastest';
+    expect(p.route.value).toBe(result);
+    expect(p.detour.value).toBe(1.3);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(p.hasCalculated.value).toBe(true);
+    p.setPoint(1, examples[1].b);
+    expect(p.route.value).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    p.reset();
+    expect(p.hasCalculated.value).toBe(false);
+  });
+
+  it('ignores a route completed after an endpoint edit and allows retry after failure', async () => {
+    const pending = deferred();
+    const fetch = vi
+      .fn()
+      .mockReturnValueOnce(pending.promise)
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ detail: 'No walking path.' }), { status: 422 }),
+      )
+      .mockResolvedValueOnce(new Response(JSON.stringify({ same_route: true })));
+    vi.stubGlobal('fetch', fetch);
+    const p = planner();
+    p.chooseExample(examples[0]);
+    const request = p.findRoute();
+    p.edit(1, 'Museum');
+    pending.resolve({ same_route: true });
+    await request;
+    expect(p.route.value).toBeNull();
+    expect(p.canCalculate.value).toBe(false);
+    p.setPoint(1, examples[0].b);
+    await p.findRoute();
+    expect(p.status.error).toBe(true);
+    expect(p.canCalculate.value).toBe(true);
+    await p.findRoute();
+    expect(p.route.value?.same_route).toBe(true);
   });
 
   it('rejects out-of-area points without replacing the previous endpoint', () => {
@@ -131,4 +184,25 @@ describe('planner request lifecycle', () => {
     );
     expect(p.searches[0].results).toEqual([]);
   });
+});
+
+it('Change route preserves endpoints, labels and preferences for editing', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValue(new Response(JSON.stringify({ same_route: true }))),
+  );
+  const p = planner();
+  p.chooseExample(examples[0]);
+  await p.findRoute();
+  const points = [...p.points.value];
+  const labels = [...p.labels.value];
+  p.selection.value = 'fastest';
+  p.changeRoute();
+  expect(p.route.value).toBeNull();
+  expect(p.points.value).toEqual(points);
+  expect(p.labels.value).toEqual(labels);
+  expect(p.selection.value).toBe('fastest');
+  expect(p.detour.value).toBe(1.3);
+  expect(p.canCalculate.value).toBe(true);
+  expect(p.status.message).toContain('recalculate');
 });

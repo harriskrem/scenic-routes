@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createWalkingMap, type MapSnapshot } from '../src/walkingMap';
+import { routeFixture } from './routeFixture';
 
 const fake = vi.hoisted(() => {
   const handlers: Record<string, (...args: unknown[]) => void> = {};
@@ -23,25 +24,31 @@ const fake = vi.hoisted(() => {
     getSource: vi.fn((name: string) => sources[name]),
     getLayer: vi.fn(() => true),
     queryRenderedFeatures: vi.fn((): unknown[] => []),
+    getZoom: vi.fn(() => 14),
     fitBounds: vi.fn(),
     flyTo: vi.fn(),
     setLayoutProperty: vi.fn(),
+    setPaintProperty: vi.fn(),
+    moveLayer: vi.fn(),
     resize: vi.fn(),
     remove: vi.fn(),
   };
   const marker = {
     setLngLat: vi.fn().mockReturnThis(),
+    setDraggable: vi.fn().mockReturnThis(),
     addTo: vi.fn().mockReturnThis(),
     on: vi.fn().mockReturnThis(),
     remove: vi.fn(),
   };
+  const createdMarkers: { element: HTMLElement; remove: ReturnType<typeof vi.fn> }[] = [];
   const popup = {
+    on: vi.fn().mockReturnThis(),
     setLngLat: vi.fn().mockReturnThis(),
     setDOMContent: vi.fn().mockReturnThis(),
     addTo: vi.fn().mockReturnThis(),
     remove: vi.fn(),
   };
-  return { map, marker, popup, handlers, sources };
+  return { map, marker, popup, handlers, sources, createdMarkers };
 });
 vi.mock('maplibre-gl', () => ({
   setWorkerUrl: vi.fn(),
@@ -52,8 +59,10 @@ vi.mock('maplibre-gl', () => ({
   },
   NavigationControl: class {},
   Marker: class {
-    constructor() {
-      Object.assign(this, fake.marker);
+    constructor(options: { element: HTMLElement }) {
+      const remove = vi.fn(() => fake.marker.remove());
+      fake.createdMarkers.push({ element: options.element, remove });
+      Object.assign(this, fake.marker, { remove, getElement: () => options.element });
     }
   },
   Popup: class {
@@ -72,6 +81,8 @@ const observe = vi.fn(),
 let resize!: () => void;
 beforeEach(() => {
   vi.clearAllMocks();
+  fake.map.getZoom.mockReturnValue(14);
+  fake.createdMarkers.length = 0;
   for (const key of Object.keys(fake.sources)) delete fake.sources[key];
   for (const key of Object.keys(fake.handlers)) delete fake.handlers[key];
   vi.stubGlobal('matchMedia', () => ({ matches: true }));
@@ -91,17 +102,26 @@ function setup(points: MapSnapshot['points'] = [null, null]) {
   const events = {
     select: vi.fn(() => true),
     dragStart: vi.fn(),
+    place: vi.fn(),
     ready: vi.fn(),
     failure: vi.fn(),
     report: vi.fn(),
   };
+  const container = document.createElement('div');
   const instance = createWalkingMap(
-    document.createElement('div'),
-    { points, route: null, active: 0, bbox: [23.68, 37.94, 23.78, 38.01] },
+    container,
+    {
+      points,
+      route: null,
+      editable: true,
+      selection: 'scenic',
+      active: 0,
+      bbox: [23.68, 37.94, 23.78, 38.01],
+    },
     events,
   );
   fake.handlers.load();
-  return { instance, events };
+  return { instance, events, container };
 }
 
 it('cleans markers, popup, map and observer exactly once and ignores later resize callbacks', () => {
@@ -167,4 +187,114 @@ it('inspects heatmap streets without moving an endpoint and reuses the cached la
   await instance.toggleHeatmap();
   expect(fetch).toHaveBeenCalledTimes(1);
   instance.destroy();
+});
+
+it('renders every selected-route place and synchronizes marker/list selection without moving endpoints', () => {
+  const { instance, events } = setup();
+  const route = routeFixture();
+  const snapshot: MapSnapshot = {
+    points: [null, null],
+    route,
+    editable: false,
+    selection: 'scenic',
+    active: 0,
+    bbox: [23.68, 37.94, 23.78, 38.01],
+  };
+  instance.update(snapshot);
+  const pins = fake.createdMarkers.slice();
+  expect(pins).toHaveLength(10);
+  expect(pins[0].element.tagName).toBe('BUTTON');
+  expect(pins[9].element.textContent).toBe('10');
+  pins[0].element.click();
+  expect(events.place).toHaveBeenLastCalledWith('scenic-0');
+  expect(pins[0].element.getAttribute('aria-pressed')).toBe('true');
+  expect(events.select).not.toHaveBeenCalled();
+  instance.showPlace(route.scenic.pois[9]);
+  expect(pins[0].element.getAttribute('aria-pressed')).toBe('false');
+  expect(pins[9].element.getAttribute('aria-pressed')).toBe('true');
+  expect(events.place).toHaveBeenLastCalledWith('scenic-9');
+  const fits = fake.map.fitBounds.mock.calls.length;
+  instance.update({ ...snapshot, selection: 'fastest' });
+  expect(fake.map.fitBounds).toHaveBeenCalledTimes(fits);
+  expect(pins.every((pin) => pin.remove.mock.calls.length === 1)).toBe(true);
+  expect(fake.createdMarkers.at(-1)?.element.getAttribute('aria-label')).toContain('Direct place');
+  expect(events.place).toHaveBeenLastCalledWith(null);
+  expect(fake.map.moveLayer).toHaveBeenLastCalledWith('fastest-line', 'connector-lines');
+  instance.update({ ...snapshot, route: null });
+  expect(fake.createdMarkers.every((pin) => pin.remove.mock.calls.length === 1)).toBe(true);
+  instance.destroy();
+});
+
+it('handles routes with no places and removes all markers when destroyed', () => {
+  const { instance } = setup();
+  const route = routeFixture();
+  route.scenic.pois = [];
+  const snapshot: MapSnapshot = {
+    points: [null, null],
+    route,
+    editable: false,
+    selection: 'scenic',
+    active: 0,
+    bbox: [23.68, 37.94, 23.78, 38.01],
+  };
+  instance.update(snapshot);
+  expect(fake.createdMarkers).toHaveLength(0);
+  instance.update({ ...snapshot, selection: 'fastest' });
+  expect(fake.createdMarkers).toHaveLength(1);
+  instance.destroy();
+  expect(fake.createdMarkers[0].remove).toHaveBeenCalledTimes(1);
+});
+
+it('locks map taps and endpoint dragging until Change route unlocks editing', () => {
+  const points: MapSnapshot['points'] = [
+    [23.72, 37.97],
+    [23.74, 37.98],
+  ];
+  const { instance, events } = setup(points);
+  const snapshot: MapSnapshot = {
+    points,
+    route: routeFixture(),
+    editable: false,
+    selection: 'scenic',
+    active: 0,
+    bbox: [23.68, 37.94, 23.78, 38.01],
+  };
+  instance.update(snapshot);
+  const click = {
+    originalEvent: { target: document.createElement('canvas') },
+    point: { x: 10, y: 10 },
+    lngLat: { lng: 23.73, lat: 37.975 },
+  };
+  fake.handlers.click(click);
+  const dragStart = fake.marker.on.mock.calls.find((call) => call[0] === 'dragstart')?.[1];
+  dragStart();
+  expect(events.select).not.toHaveBeenCalled();
+  expect(events.dragStart).not.toHaveBeenCalled();
+  expect(fake.marker.setDraggable).toHaveBeenLastCalledWith(false);
+  expect(fake.createdMarkers[0].element.classList.contains('locked')).toBe(true);
+  instance.update({ ...snapshot, route: null, editable: true });
+  expect(fake.marker.setDraggable).toHaveBeenLastCalledWith(true);
+  fake.handlers.click(click);
+  dragStart();
+  expect(events.select).toHaveBeenCalledWith(0, [23.73, 37.975]);
+  expect(events.dragStart).toHaveBeenCalledTimes(1);
+  instance.destroy();
+});
+
+it('switches overview detail at the number threshold and clears the zoom state on destroy', () => {
+  const { instance, container } = setup();
+  expect(container.classList.contains('places-zoomed-out')).toBe(true);
+  fake.map.getZoom.mockReturnValue(16);
+  fake.handlers.zoom();
+  expect(container.classList.contains('places-zoomed-out')).toBe(true);
+  fake.map.getZoom.mockReturnValue(16.5);
+  fake.handlers.zoom();
+  expect(container.classList.contains('places-zoomed-out')).toBe(false);
+  fake.map.getZoom.mockReturnValue(15);
+  fake.handlers.zoom();
+  expect(container.classList.contains('places-zoomed-out')).toBe(true);
+  instance.destroy();
+  expect(container.classList.contains('places-zoomed-out')).toBe(false);
+  fake.handlers.zoom();
+  expect(container.classList.contains('places-zoomed-out')).toBe(false);
 });

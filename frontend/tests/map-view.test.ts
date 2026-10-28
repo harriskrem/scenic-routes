@@ -23,6 +23,8 @@ afterEach(() => {
 const props = () => ({
   points: [null, null] as [null, null],
   route: null,
+  editable: true,
+  selection: 'scenic' as const,
   bbox: [23.68, 37.94, 23.78, 38.01] as [number, number, number, number],
   active: 0 as const,
   hint: 'Choose a point',

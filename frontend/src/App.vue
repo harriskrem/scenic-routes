@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef, watch } from 'vue';
+import { onMounted, ref, watch } from 'vue';
 import AtlasIcon from './components/AtlasIcon.vue';
 import PlannerControls from './components/PlannerControls.vue';
+import CalculateWalk from './components/CalculateWalk.vue';
 import MapView from './components/MapView.vue';
 import EndpointSearch from './components/EndpointSearch.vue';
 import RouteResults from './components/RouteResults.vue';
 import { usePlanner } from './usePlanner';
 import { examples } from './examples';
-import type { Endpoint, Route, SearchPlace } from './types';
+import type { Endpoint, Place, SearchPlace } from './types';
 
 const {
   points,
@@ -16,6 +17,9 @@ const {
   bbox,
   route,
   detour,
+  selection,
+  hasCalculated,
+  canCalculate,
   busy,
   status,
   searches,
@@ -30,24 +34,18 @@ const {
   findRoute,
   setDetour,
   reset,
+  changeRoute,
   swap,
   chooseExample,
   loadHealth,
 } = usePlanner();
 const mapView = ref<InstanceType<typeof MapView>>();
 const panelContent = ref<HTMLElement>();
-// Keep the comparison in place while valid endpoints are being recalculated.
-// The map still clears the old geometry, and the ledger announces its pending state.
-const lastRoute = shallowRef<Route | null>(null);
-const displayedRoute = computed(
-  () => route.value ?? (!status.error && points.value.every(Boolean) ? lastRoute.value : null),
-);
+const selectedPlace = ref<Place['id'] | null>(null);
 watch(
   route,
   (next) => {
     if (!next) return;
-    lastRoute.value = next;
-    if (document.activeElement?.id === 'detour') return;
     panelContent.value?.scrollTo({ top: 0 });
     if (window.matchMedia('(max-width: 959px)').matches && window.scrollY > 180) {
       mapView.value?.reveal();
@@ -56,6 +54,10 @@ watch(
   { flush: 'post' },
 );
 onMounted(loadHealth);
+function inspectPlace(place: Place) {
+  if (window.matchMedia('(max-width: 959px)').matches) mapView.value?.reveal();
+  mapView.value?.showPlace(place);
+}
 function choosePlace(index: Endpoint, place: SearchPlace) {
   if (setPoint(index, place.coordinates, place.name)) mapView.value?.flyTo(place.coordinates);
 }
@@ -110,20 +112,38 @@ function choosePlace(index: Endpoint, place: SearchPlace) {
         <AtlasIcon name="walk" /><span>A little further.<br /><strong>A better walk.</strong></span>
       </div>
     </section>
+    <PlannerControls
+      :detour="detour"
+      :percent="percent"
+      :selection="selection"
+      @selection="selection = $event"
+      @detour="setDetour"
+    />
     <MapView
       ref="mapView"
       :points="points"
+      :editable="!route && !busy"
       :route="route"
+      :selection="selection"
       :bbox="bbox"
       :active="active"
       :hint="hint"
       :select="setPoint"
       @report="report"
       @drag-start="invalidateRoute"
+      @change-route="changeRoute"
+      @place="selectedPlace = $event"
+    />
+    <CalculateWalk
+      :busy="busy"
+      :status="status"
+      :has-calculated="hasCalculated"
+      :can-calculate="canCalculate"
+      @find="findRoute"
     />
     <aside class="panel" aria-label="Plan a scenic walk">
       <div ref="panelContent" class="panel-content">
-        <div v-if="!displayedRoute" class="planner-intro">
+        <div v-if="!route" class="planner-intro">
           <div class="section-heading">
             <h2>Plan a walk</h2>
             <AtlasIcon name="walk" />
@@ -131,27 +151,18 @@ function choosePlace(index: Endpoint, place: SearchPlace) {
           <p>Choose two places. Find a pleasant way between them.</p>
         </div>
         <RouteResults
-          :route="displayedRoute"
-          :pending="!route && Boolean(displayedRoute)"
+          :route="route"
+          :selection="selection"
+          :selected-place="selectedPlace"
+          @selection="selection = $event"
           @reset="reset"
-          @place="mapView?.showPlace($event)"
-        >
-          <template #controls
-            ><PlannerControls
-              :detour="detour"
-              :percent="percent"
-              :busy="busy"
-              :status="status"
-              :has-route="Boolean(displayedRoute)"
-              @detour="setDetour"
-              @find="findRoute"
-          /></template>
-        </RouteResults>
+          @place="inspectPlace"
+        />
 
         <section
           class="suggestions"
           id="suggestions"
-          v-if="!displayedRoute"
+          v-if="!route"
           aria-labelledby="suggestions-title"
         >
           <div class="section-heading">

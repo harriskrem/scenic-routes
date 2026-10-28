@@ -62,14 +62,56 @@ The page adapts to phone widths. To open it on a physical phone on your trusted 
 
 ## Use it
 
-- Select A and B on the map, drag either marker, or submit a place search. Focusing a search field chooses which endpoint the next map click sets.
-- The slider allows **1.0×–2.0× the shortest distance**, default **1.3×**. Routes recalculate automatically after selecting both endpoints or changing the slider.
+- Select A and B on the map, drag either marker, or submit a place search. After calculation, map taps and pin dragging are locked; press **Change route** on the map to edit them while keeping the current endpoints. Focusing a search field chooses which endpoint the next map click sets.
+- The slider allows **1.0×–2.0× the shortest distance**, default **1.3×**. Choose **Scenic** or **Shortest**, then press **Calculate walk**. Endpoint edits, dragging, swaps, examples, and slider changes wait for calculation; previous paths and places clear until you calculate again. The Scenic allowance expands above the map and keeps its value when you switch to Shortest.
 - Vermilion is scenic; dashed grey is shortest. A shared path may cover the grey line. Sometimes the shortest walk is also the best scenic candidate.
-- The route panel shows distance, estimated time, nearby places, and known stairs/gate/opening-hours warnings. Selecting a place opens it on the map.
+- The route panel shows distance, estimated time, nearby places, and known stairs/gate/opening-hours warnings. Numbered, tappable map markers match the nearby list. Selecting a place from the list reveals it on the map. Switching between calculated routes updates the highlighted path and its places instantly without another request. Places are informational, not required stops.
 - **Street scores** shows the heatmap. Click a colored street to inspect its score; turn the layer off to select endpoints there.
 - Purple dotted lines show gaps between chosen points and nearby graph junctions. These links are **not validated walking paths** and are excluded from route distance/time. A point more than 200 m from the connected walking network is rejected.
 
 Internet is needed for map tiles, fonts, and uncached place searches. Route calculations use the local dataset. This is route planning, not live turn-by-turn navigation; stops, hill effort, closures, and current access are not included.
+
+## Where the data comes from
+
+The routing data comes from **OpenStreetMap**, a community-maintained map database. OSMnx downloads two sets of information for the configured central Athens area through the **Overpass API**:
+
+- **The walking network:** streets, pedestrian roads, footpaths, stairs, and the points where they connect.
+- **The surroundings:** parks, museums, galleries, monuments, archaeological sites, squares, and major roads used to estimate traffic exposure.
+
+The data build excludes paths marked as private, prohibited, or requiring admission where those restrictions are mapped. It also removes paths inside mapped restricted areas and keeps the largest connected walking network so isolated courtyard paths do not capture destinations. These filters depend on the completeness of OpenStreetMap; they do not establish whether a gate is open right now.
+
+The initial validated build contained **29,067 junctions and 90,250 directed path segments**. A two-way path can have one segment for each direction, so this is not a count of distinct streets. Counts and routes may change with later OpenStreetMap snapshots.
+
+Raw downloads and the processed network are cached locally. Route calculations reuse that network without contacting Overpass. **OpenFreeMap** supplies the visible basemap, while **Nominatim** finds coordinates for submitted place names; neither calculates the walking routes. No paid APIs or API keys are used.
+
+### How scenic routes are chosen
+
+Each path segment receives a **scenic score from 0 to 1** based on its street type and surroundings. Pedestrian streets, greenery, cultural places, squares, and archaeology increase the score; exposure to major-road traffic reduces it. The score is an estimate from mapped features, not a measured beauty rating or a live assessment of street conditions.
+
+The app first calculates the shortest route, then generates alternatives using several strengths of scenic preference. It discards candidates exceeding your distance allowance and chooses the remaining route with the highest **length-weighted mean scenic score**: longer segments contribute proportionally more to the average. The shortest route remains a fallback and may itself be the best scenic candidate. See [DECISIONS.md](DECISIONS.md) for the weights, thresholds, and limitations.
+
+## How walking time is estimated
+
+Walking time is **calculated from route distance**, not measured from real journeys. The model assumes a constant speed of **4.8 km/h**, equivalent to **80 metres per minute**:
+
+```text
+Estimated walking time in minutes = route distance in metres / 80
+```
+
+Route distance is the sum of the selected path segments' geometry lengths, calculated in a coordinate system measured in metres. It follows the paths' bends rather than measuring a straight line between the start and destination. The backend returns an unrounded time estimate; the interface rounds it to whole minutes.
+
+For example, the initial validated Thiseio → Acropolis Museum walk produced:
+
+| Route | Distance | Calculation | Displayed time |
+| --- | ---: | ---: | ---: |
+| Shortest | 1,492 m | 1,492 / 80 = 18.65 min | 19 min |
+| Scenic | 1,654 m | 1,654 / 80 = 20.68 min | 21 min |
+
+The displayed **“+2 min”** is the rounded difference between the unrounded time estimates at the same assumed walking speed. Example distances above are rounded from that dataset; later data builds can produce different routes.
+
+Time estimates exclude **hill and stair effort, traffic-light waits, crowds, stops, and current closures**. They also exclude the gaps between your selected points and the nearby walking junctions: the dotted connectors show those gaps but are not verified walking paths. This matters especially around hills and attractions with restricted access. The distance allowance also applies only to the route between snapped junctions, not to extra time spent sightseeing.
+
+The walking-speed assumption lives in [backend/scenic/config.py](backend/scenic/config.py) as `WALK_METRES_PER_MINUTE`; route totals are calculated in [backend/scenic/routing.py](backend/scenic/routing.py). For consistent backend terminology, see [backend/context.md](backend/context.md).
 
 ## Build plan and architecture
 
@@ -129,7 +171,7 @@ PYTHONPATH=backend .venv/bin/python -m scenic.validate_athens
 
 Biome 2.6.3 checks frontend TypeScript, Vue components, HTML, CSS, build scripts, and configuration. `npm run lint` runs Biome (failing on warnings as well as errors) followed by a Prettier formatting check. `npm run lint:fix` applies safe Biome fixes and then formats with Prettier. `npm run format` formats frontend code, build scripts, and configuration; `npm run format:check` only checks. `.prettierrc.json` is the formatting source of truth (2 spaces, single quotes, semicolons, and a 100-column target). Biome’s formatter stays disabled. VS Code/Cursor workspace settings select the Prettier extension for frontend formatting on save; the extension must be installed in the editor. Vue template support is experimental, so `vue-tsc` remains part of the build. Local CSS suppressions document intentional hidden/reduced-motion rules and MapLibre styling overrides.
 
-Frontend tests cover request cancellation, stale responses, slider debounce, invalid endpoints, and map component lifecycle. Browser tests use the built app with the cached Athens dataset and external map tiles:
+Frontend tests cover request cancellation, stale responses, explicit calculation and route selection, invalid endpoints, and map component lifecycle. Browser tests use the built app with the cached Athens dataset and external map tiles:
 
 ```sh
 # Start the built app on port 8000 first.
@@ -139,7 +181,7 @@ npm run test:e2e
 PLAYWRIGHT_CHANNEL=chrome npm run test:e2e
 ```
 
-Use `TEST_BASE_URL` for a different server address. Browser checks cover JavaScript-disabled content, hydration, all five example walks, mobile map clicks and dragging, keyboard search, route controls, heatmap, warnings, places, and error recovery. Search UI tests use controlled responses rather than repeatedly querying Nominatim. The Python suite tests the real search adapter's caching and rate limiter. Screenshots are saved to `docs/vue-desktop.png` and `docs/vue-mobile.png`; original screenshots remain unchanged.
+Use `TEST_BASE_URL` for a different server address. Browser checks cover JavaScript-disabled content, hydration, all five example walks, mobile map clicks and dragging, keyboard search, route controls, heatmap, warnings, places, and error recovery. Search UI tests use controlled responses rather than repeatedly querying Nominatim. The Python suite tests the real search adapter's caching and rate limiter. Browser verification screenshots are saved under `/tmp/scenic-routes-*.png`; existing documentation images remain unchanged.
 
 Backend tests cover scenic limits, parallel-edge selection, score bounds, public-access filtering, traffic alignment, POI deduplication, GraphML round-trips, API errors, and search caching/rate limiting. Five real-data tests run when a dataset is present and skip otherwise. The validation command records timings, street names, places, warnings, and geometries in `backend/data/validation.json` and `validation.geojson` for inspection.
 

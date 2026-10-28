@@ -8,7 +8,7 @@ Selected by the user on 2026-10-28 from three desktop/mobile visual studies.
 
 ## Composition
 
-A full-width masthead and A/B itinerary bar frame a large map. At desktop widths the route ledger sits on the right. On narrow screens the itinerary, map, and route ledger follow in one document flow. The route comparison precedes adjustment controls and nearby places once results exist.
+A full-width masthead and A/B itinerary bar frame a large map. At desktop widths the route ledger sits on the right. On narrow screens the itinerary, route preferences, map, calculation action and status, and route ledger follow in one document flow. This keeps Calculate/Recalculate directly below the map so endpoints can be reviewed before submitting. On desktop the preference bar spans above the map and ledger. The compact route comparison and warning disclosures lead directly into nearby places.
 
 ## Visual system
 
@@ -26,3 +26,17 @@ Keep real MapLibre geography, route data, explicit-submit search, endpoint dragg
 ## States
 
 Initial: place fields, map selection guidance, allowance, and five example walks. Results: comparison, route limitations, warnings, controls, and nearby places. Search: results, no matches, loading, and provider errors. Route: busy, invalid or unavailable route, same-route result, and reset. Map: loading/failure and heatmap enabled states.
+
+## Explicit planning and places
+
+Choose Scenic or Shortest before pressing Calculate walk. Scenic is the default, with a 30% allowance in a compact expandable distance control; Shortest hides that control without losing its value. Endpoint changes, dragging, swapping, example selection, and allowance changes clear previous results and wait for explicit calculation. The action is disabled until both endpoints are valid and while a request is running.
+
+After calculation, both comparison rows are selectable. Switching routes is instant, emphasizes the selected map path, and updates traits, warnings, and nearby places without a request or page jump. All returned places have numbered, keyboard-accessible map buttons matching the list; the list initially shows eight. Selecting a place highlights its marker and list row and opens details. Selecting a place beyond the list preview expands it. Mobile list selection reveals the map. Places are informational, not required stops. Previous markers and popups clear with edits, route switches, or reset.
+
+Once a route is calculated, map taps and pin dragging cannot change its endpoints. A touch-friendly “Change route” button on the map explicitly unlocks editing while preserving A/B and route preferences. Map navigation, place inspection, street scores, and route comparison remain available while locked. Map endpoint editing is also disabled during calculation.
+
+## Compact phones
+
+At viewport widths up to 389px, prioritize the iPhone 13 mini's portrait layout: 4px outside gutters, 10px section padding, a 48px masthead, 50px endpoint rows, and 48px route comparison rows. Keep search input text at 16px and the map's existing height. Map controls have smaller visible faces inside 44px touch targets; numbered places and endpoint pins retain generous hit areas. Calculate stays below the map. Wider viewports keep their existing layout.
+
+On mobile layouts (below 960px), place markers appear as 10px dots below map zoom 16.5 and reveal their list numbers at zoom 16.5 or higher. The route-fit view stays below this threshold; inspecting a place zooms in enough to reveal numbers. Dot mode preserves 44px hit areas, accessible place names, selected-place highlighting, and A/B labels. Desktop markers remain numbered at every zoom level.

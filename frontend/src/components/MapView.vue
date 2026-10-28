@@ -1,18 +1,25 @@
 <script setup lang="ts">
 import AtlasIcon from './AtlasIcon.vue';
 import { onMounted, onBeforeUnmount, ref, watch } from 'vue';
-import type { Bbox, Coordinates, Endpoint, Place, Points, Route } from '../types';
+import type { Bbox, Coordinates, Endpoint, Place, Points, Route, RouteSelection } from '../types';
 import type { MapSnapshot, WalkingMap } from '../walkingMap';
 
 const props = defineProps<{
   points: Points;
+  editable: boolean;
   route: Route | null;
+  selection: RouteSelection;
   bbox: Bbox;
   active: Endpoint;
   hint: string;
   select: (index: Endpoint, point: Coordinates) => boolean;
 }>();
-const emit = defineEmits<{ report: [message: string, error?: boolean]; dragStart: [] }>();
+const emit = defineEmits<{
+  report: [message: string, error?: boolean];
+  dragStart: [];
+  changeRoute: [];
+  place: [id: Place['id'] | null];
+}>();
 const container = ref<HTMLElement>();
 const failure = ref(false);
 const ready = ref(false);
@@ -22,7 +29,9 @@ let map: WalkingMap | undefined;
 let disposed = false;
 const snapshot = (): MapSnapshot => ({
   points: [...props.points],
+  editable: props.editable,
   route: props.route,
+  selection: props.selection,
   bbox: props.bbox,
   active: props.active,
 });
@@ -34,6 +43,7 @@ onMounted(async () => {
     map = createWalkingMap(container.value, snapshot(), {
       select: props.select,
       dragStart: () => emit('dragStart'),
+      place: (id) => emit('place', id),
       ready: () => {
         ready.value = true;
       },
@@ -53,7 +63,15 @@ onMounted(async () => {
   }
 });
 watch(
-  () => [props.points[0], props.points[1], props.route, props.bbox, props.active],
+  () => [
+    props.points[0],
+    props.points[1],
+    props.route,
+    props.selection,
+    props.bbox,
+    props.active,
+    props.editable,
+  ],
   () => map?.update(snapshot()),
   { flush: 'sync' },
 );
@@ -111,6 +129,15 @@ defineExpose({
         <AtlasIcon name="fit" />
       </button>
     </div>
+    <button
+      v-if="route"
+      id="change-route"
+      class="map-button map-change-route"
+      type="button"
+      @click="emit('changeRoute')"
+    >
+      Change route
+    </button>
     <div id="map-hint" class="map-hint" :hidden="Boolean(route)">{{ hint }}</div>
     <div class="map-legend" id="map-legend">
       <span><i class="scenic-line"></i>Scenic</span><span><i class="fast-line"></i>Shortest</span>

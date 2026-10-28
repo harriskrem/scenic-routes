@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AtlasIcon from './AtlasIcon.vue';
 import { onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import type { Bbox, Coordinates, Endpoint, Place, Points, Route } from '../types';
 import type { MapSnapshot, WalkingMap } from '../walkingMap';
@@ -75,6 +76,7 @@ async function toggleHeatmap() {
   }
 }
 defineExpose({
+  reveal: () => container.value?.parentElement?.scrollIntoView({ block: 'start' }),
   showPlace: (place: Place) => map?.showPlace(place),
   flyTo: (point: Coordinates) => map?.flyTo(point),
 });
@@ -87,10 +89,6 @@ defineExpose({
     :data-map-ready="ready"
   >
     <div id="map" ref="container"></div>
-    <div class="map-heading">
-      <span class="location-dot"></span> ATHENS, ON FOOT
-      <span class="map-heading-rule"></span> ΑΘΗΝΑ
-    </div>
     <div class="map-tools">
       <button
         type="button"
@@ -100,7 +98,7 @@ defineExpose({
         :disabled="heatmapBusy"
         @click="toggleHeatmap"
       >
-        <span class="heatmap-icon" aria-hidden="true">≋</span> Street scores
+        <AtlasIcon name="layers" /> <span>Street scores</span>
       </button>
       <button
         type="button"
@@ -110,7 +108,7 @@ defineExpose({
         title="Fit walk or Athens area"
         @click="map?.fit()"
       >
-        ⌖
+        <AtlasIcon name="fit" />
       </button>
     </div>
     <div id="map-hint" class="map-hint" :hidden="Boolean(route)">{{ hint }}</div>

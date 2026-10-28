@@ -64,10 +64,10 @@ The page adapts to phone widths. To open it on a physical phone on your trusted 
 
 - Select A and B on the map, drag either marker, or submit a place search. Focusing a search field chooses which endpoint the next map click sets.
 - The slider allows **1.0×–2.0× the shortest distance**, default **1.3×**. Routes recalculate automatically after selecting both endpoints or changing the slider.
-- Olive is scenic; dashed grey is shortest. A shared path may cover the grey line. Sometimes the shortest walk is also the best scenic candidate.
+- Vermilion is scenic; dashed grey is shortest. A shared path may cover the grey line. Sometimes the shortest walk is also the best scenic candidate.
 - The route panel shows distance, estimated time, nearby places, and known stairs/gate/opening-hours warnings. Selecting a place opens it on the map.
 - **Street scores** shows the heatmap. Click a colored street to inspect its score; turn the layer off to select endpoints there.
-- Rust-colored dotted lines show gaps between chosen points and nearby graph junctions. These links are **not validated walking paths** and are excluded from route distance/time. A point more than 200 m from the connected walking network is rejected.
+- Purple dotted lines show gaps between chosen points and nearby graph junctions. These links are **not validated walking paths** and are excluded from route distance/time. A point more than 200 m from the connected walking network is rejected.
 
 Internet is needed for map tiles, fonts, and uncached place searches. Route calculations use the local dataset. This is route planning, not live turn-by-turn navigation; stops, hill effort, closures, and current access are not included.
 

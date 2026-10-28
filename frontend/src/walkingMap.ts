@@ -93,7 +93,7 @@ export function createWalkingMap(container: HTMLElement, initial: MapSnapshot, e
       markers[index] = marker;
     });
   }
-  function fitView() {
+  function fitView(animate = true) {
     if (disposed) return;
     const points = snapshot.points.filter((point): point is Coordinates => Boolean(point));
     const coordinates = snapshot.route
@@ -110,7 +110,7 @@ export function createWalkingMap(container: HTMLElement, initial: MapSnapshot, e
           [west, south],
           [east, north],
         ],
-        { padding: 45, duration: duration() },
+        { padding: 45, duration: animate ? duration() : 0 },
       );
       return;
     }
@@ -121,7 +121,7 @@ export function createWalkingMap(container: HTMLElement, initial: MapSnapshot, e
     map.fitBounds(bounds, {
       padding: { top: 75, bottom: 95, left: 45, right: 65 },
       maxZoom: 16,
-      duration: duration(),
+      duration: animate ? duration() : 0,
     });
   }
   map.on('load', () => {
@@ -132,33 +132,33 @@ export function createWalkingMap(container: HTMLElement, initial: MapSnapshot, e
       id: 'fastest-casing',
       type: 'line',
       source: 'fastest',
-      paint: { 'line-color': '#f6f3e9', 'line-width': 8 },
+      paint: { 'line-color': '#f3f4f4', 'line-width': 8 },
     });
     map.addLayer({
       id: 'fastest-line',
       type: 'line',
       source: 'fastest',
-      paint: { 'line-color': '#7c817c', 'line-width': 4, 'line-dasharray': [2, 1.7] },
+      paint: { 'line-color': '#59636a', 'line-width': 4, 'line-dasharray': [2, 1.7] },
     });
     map.addLayer({
       id: 'scenic-casing',
       type: 'line',
       source: 'scenic',
       layout: { 'line-join': 'round', 'line-cap': 'round' },
-      paint: { 'line-color': '#f6f3e9', 'line-width': 9 },
+      paint: { 'line-color': '#f3f4f4', 'line-width': 9 },
     });
     map.addLayer({
       id: 'scenic-line',
       type: 'line',
       source: 'scenic',
       layout: { 'line-join': 'round', 'line-cap': 'round' },
-      paint: { 'line-color': '#516d3c', 'line-width': 5 },
+      paint: { 'line-color': '#d93b20', 'line-width': 5 },
     });
     map.addLayer({
       id: 'connector-lines',
       type: 'line',
       source: 'connectors',
-      paint: { 'line-color': '#9b593d', 'line-width': 2, 'line-dasharray': [1, 2] },
+      paint: { 'line-color': '#6c4c87', 'line-width': 2, 'line-dasharray': [1, 2] },
     });
     ready = true;
     drawRoute();
@@ -186,7 +186,10 @@ export function createWalkingMap(container: HTMLElement, initial: MapSnapshot, e
     events.select(snapshot.active, [event.lngLat.lng, event.lngLat.lat]);
   });
   const observer = new ResizeObserver(() => {
-    if (!disposed) map.resize();
+    if (!disposed) {
+      map.resize();
+      if (ready && snapshot.route) fitView(false);
+    }
   });
   observer.observe(container);
   syncMarkers();

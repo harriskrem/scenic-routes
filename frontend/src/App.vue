@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref, shallowRef, watch } from 'vue';
+import AtlasIcon from './components/AtlasIcon.vue';
+import PlannerControls from './components/PlannerControls.vue';
 import MapView from './components/MapView.vue';
 import EndpointSearch from './components/EndpointSearch.vue';
 import RouteResults from './components/RouteResults.vue';
 import { usePlanner } from './usePlanner';
 import { examples } from './examples';
-import type { Endpoint, SearchPlace } from './types';
+import type { Endpoint, Route, SearchPlace } from './types';
 
 const {
   points,
@@ -33,6 +35,26 @@ const {
   loadHealth,
 } = usePlanner();
 const mapView = ref<InstanceType<typeof MapView>>();
+const panelContent = ref<HTMLElement>();
+// Keep the comparison in place while valid endpoints are being recalculated.
+// The map still clears the old geometry, and the ledger announces its pending state.
+const lastRoute = shallowRef<Route | null>(null);
+const displayedRoute = computed(
+  () => route.value ?? (!status.error && points.value.every(Boolean) ? lastRoute.value : null),
+);
+watch(
+  route,
+  (next) => {
+    if (!next) return;
+    lastRoute.value = next;
+    if (document.activeElement?.id === 'detour') return;
+    panelContent.value?.scrollTo({ top: 0 });
+    if (window.matchMedia('(max-width: 959px)').matches && window.scrollY > 180) {
+      mapView.value?.reveal();
+    }
+  },
+  { flush: 'post' },
+);
 onMounted(loadHealth);
 function choosePlace(index: Endpoint, place: SearchPlace) {
   if (setPoint(index, place.coordinates, place.name)) mapView.value?.flyTo(place.coordinates);
@@ -41,6 +63,53 @@ function choosePlace(index: Endpoint, place: SearchPlace) {
 
 <template>
   <main class="app">
+    <header class="brand">
+      <a href="/" class="brand-link" aria-label="Scenic Routes home"
+        ><span class="brand-mark"><AtlasIcon name="arrow" /></span>
+        <h1>Scenic Routes</h1></a
+      >
+      <p class="brand-city">ATHENS<br />ON FOOT</p>
+      <span class="coverage">Central Athens <span aria-hidden="true">↗</span></span>
+    </header>
+    <section class="itinerary" aria-label="Start and destination">
+      <div class="endpoint-cell">
+        <EndpointSearch
+          :index="0"
+          :value="labels[0]"
+          v-bind="searches[0]"
+          @edit="edit(0, $event)"
+          @focus="active = 0"
+          @dismiss="clearSearch(0)"
+          @search="search(0)"
+          @select="choosePlace(0, $event)"
+        />
+      </div>
+      <button
+        type="button"
+        id="swap"
+        class="swap-button"
+        aria-label="Swap start and destination"
+        title="Swap start and destination"
+        @click="swap"
+      >
+        <AtlasIcon name="swap" />
+      </button>
+      <div class="endpoint-cell">
+        <EndpointSearch
+          :index="1"
+          :value="labels[1]"
+          v-bind="searches[1]"
+          @edit="edit(1, $event)"
+          @focus="active = 1"
+          @dismiss="clearSearch(1)"
+          @search="search(1)"
+          @select="choosePlace(1, $event)"
+        />
+      </div>
+      <div class="itinerary-note">
+        <AtlasIcon name="walk" /><span>A little further.<br /><strong>A better walk.</strong></span>
+      </div>
+    </section>
     <MapView
       ref="mapView"
       :points="points"
@@ -53,114 +122,41 @@ function choosePlace(index: Endpoint, place: SearchPlace) {
       @drag-start="invalidateRoute"
     />
     <aside class="panel" aria-label="Plan a scenic walk">
-      <header class="brand">
-        <svg class="brand-mark" viewBox="0 0 42 48" fill="none" aria-hidden="true">
-          <path
-            d="M7 40V24C7 14 13 7 21 7s14 7 14 17v16M15 40V24c0-6 2-9 6-9s6 3 6 9v16M4 40h34"
-            stroke="currentColor"
-            stroke-width="2.4"
-          />
-          <path d="M21 4V1M5 11 2 8M37 11l3-3" stroke="currentColor" stroke-width="2" />
-        </svg>
-        <div>
-          <a href="/" class="brand-name">Scenic Routes<span class="brand-period">.</span></a>
-          <p>A LITTLE LONGER. A LOT MORE ATHENS.</p>
+      <div ref="panelContent" class="panel-content">
+        <div v-if="!displayedRoute" class="planner-intro">
+          <div class="section-heading">
+            <h2>Plan a walk</h2>
+            <AtlasIcon name="walk" />
+          </div>
+          <p>Choose two places. Find a pleasant way between them.</p>
         </div>
-        <span class="edition">01<br /><small>ATH</small></span>
-      </header>
-
-      <div class="panel-content">
-        <section class="planner" aria-labelledby="planner-heading" :aria-busy="busy">
-          <div class="eyebrow">THE WALK IS PART OF THE DAY</div>
-          <h1 id="planner-heading">Take the nicer way.</h1>
-          <p class="intro">Quiet streets, a patch of green, something worth stopping for.</p>
-          <div class="endpoint-fields">
-            <EndpointSearch
-              :index="0"
-              :value="labels[0]"
-              v-bind="searches[0]"
-              @edit="edit(0, $event)"
-              @focus="active = 0"
-              @dismiss="clearSearch(0)"
-              @search="search(0)"
-              @select="choosePlace(0, $event)"
-            />
-            <div class="endpoint-divider">
-              <span></span
-              ><button
-                type="button"
-                id="swap"
-                aria-label="Swap start and destination"
-                title="Swap start and destination"
-                @click="swap"
-              >
-                ⇅
-              </button>
-            </div>
-            <EndpointSearch
-              :index="1"
-              :value="labels[1]"
-              v-bind="searches[1]"
-              @edit="edit(1, $event)"
-              @focus="active = 1"
-              @dismiss="clearSearch(1)"
-              @search="search(1)"
-              @select="choosePlace(1, $event)"
-            />
-          </div>
-          <div class="detour-heading">
-            <label for="detour">Room to wander</label
-            ><output id="detour-value" for="detour">{{
-              percent === 0 ? 'No extra distance' : `${percent}% extra`
-            }}</output>
-          </div>
-          <input
-            id="detour"
-            type="range"
-            min="1"
-            max="2"
-            step="0.05"
-            :value="detour"
-            :aria-valuetext="`Up to ${percent} percent extra distance`"
-            @input="setDetour(Number(($event.target as HTMLInputElement).value))"
-          />
-          <div class="range-labels"><span>Direct</span><span>Up to twice as far</span></div>
-          <p class="distance-note">A limit on extra distance, not extra time spent exploring.</p>
-          <button
-            type="button"
-            class="primary-button"
-            id="find-route"
-            :disabled="busy"
-            @click="findRoute"
-          >
-            <span id="find-label">{{ busy ? 'Finding a nicer way…' : 'Find my scenic walk' }}</span
-            ><span aria-hidden="true">↗</span>
-          </button>
-          <p
-            id="status"
-            class="status"
-            :class="{ error: status.error }"
-            role="status"
-            aria-live="polite"
-          >
-            {{ status.message }}
-          </p>
-        </section>
         <RouteResults
-          v-if="route"
-          :route="route"
+          :route="displayedRoute"
+          :pending="!route && Boolean(displayedRoute)"
           @reset="reset"
           @place="mapView?.showPlace($event)"
-        />
+        >
+          <template #controls
+            ><PlannerControls
+              :detour="detour"
+              :percent="percent"
+              :busy="busy"
+              :status="status"
+              :has-route="Boolean(displayedRoute)"
+              @detour="setDetour"
+              @find="findRoute"
+          /></template>
+        </RouteResults>
+
         <section
           class="suggestions"
           id="suggestions"
-          v-if="!route"
+          v-if="!displayedRoute"
           aria-labelledby="suggestions-title"
         >
           <div class="section-heading">
-            <h2 id="suggestions-title">A good place to start</h2>
-            <span class="small-arrow" aria-hidden="true">↙</span>
+            <h2 id="suggestions-title">Try a city walk</h2>
+            <AtlasIcon name="walk" />
           </div>
           <button
             type="button"
@@ -172,7 +168,7 @@ function choosePlace(index: Endpoint, place: SearchPlace) {
             ><span
               ><strong>Around the ancient city</strong
               ><small>Thiseio → Acropolis Museum</small></span
-            ><span aria-hidden="true">↗</span>
+            ><AtlasIcon name="arrow" />
           </button>
           <button
             type="button"
@@ -184,7 +180,7 @@ function choosePlace(index: Endpoint, place: SearchPlace) {
             ><span
               ><strong>A green pause in the city</strong
               ><small>Syntagma → Panathenaic Stadium</small></span
-            ><span aria-hidden="true">↗</span>
+            ><AtlasIcon name="arrow" />
           </button>
           <button
             type="button"
@@ -196,7 +192,7 @@ function choosePlace(index: Endpoint, place: SearchPlace) {
             ><span
               ><strong>From the square to the city’s west</strong
               ><small>Syntagma → Gazi / Technopolis</small></span
-            ><span aria-hidden="true">↗</span>
+            ><AtlasIcon name="arrow" />
           </button>
           <details class="extra-walks">
             <summary>Two more city walks</summary>
@@ -209,7 +205,7 @@ function choosePlace(index: Endpoint, place: SearchPlace) {
               <span class="suggestion-number">04</span
               ><span
                 ><strong>Into the old city</strong><small>Omonia → Acropolis Museum</small></span
-              ><span aria-hidden="true">↗</span>
+              ><AtlasIcon name="arrow" />
             </button>
             <button
               type="button"
@@ -221,12 +217,13 @@ function choosePlace(index: Endpoint, place: SearchPlace) {
               ><span
                 ><strong>Down to the old market</strong
                 ><small>Kolonaki Square → Monastiraki</small></span
-              ><span aria-hidden="true">↗</span>
+              ><AtlasIcon name="arrow" />
             </button>
           </details>
         </section>
+
         <footer class="panel-footer">
-          <span>Made for wandering.</span>
+          <span class="footer-city">ATHENS / ΑΘΗΝΑ</span>
           <p>Central Athens · Public paths · Stairs possible</p>
           <details>
             <summary>About this map</summary>

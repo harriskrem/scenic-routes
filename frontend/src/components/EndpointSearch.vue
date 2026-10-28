@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AtlasIcon from './AtlasIcon.vue';
 import type { Endpoint, SearchPlace } from '../types';
 const props = defineProps<{
   index: Endpoint;
@@ -27,9 +28,7 @@ const name = props.index === 0 ? 'from' : 'to';
       index === 0 ? 'A' : 'B'
     }}</label>
     <div class="input-wrap">
-      <label class="field-label" :for="`${name}-input`">{{
-        index === 0 ? 'START YOUR WALK' : 'WHERE TO?'
-      }}</label>
+      <label class="field-label" :for="`${name}-input`">{{ index === 0 ? 'From' : 'To' }}</label>
       <input
         :id="`${name}-input`"
         type="search"
@@ -49,10 +48,7 @@ const name = props.index === 0 ? 'from' : 'to';
       :disabled="busy"
       :aria-label="index === 0 ? 'Search starting place' : 'Search destination'"
     >
-      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <circle cx="10.5" cy="10.5" r="6.5" />
-        <path d="m16 16 5 5" />
-      </svg>
+      <AtlasIcon name="search" />
     </button>
   </form>
   <ul

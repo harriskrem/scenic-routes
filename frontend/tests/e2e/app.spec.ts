@@ -25,7 +25,7 @@ test('built HTML contains useful content with JavaScript disabled and unknown UR
   const html = await response.text();
   expect(response.status()).toBe(200);
   expect(html).toContain('Scenic Walking Routes in Athens');
-  expect(html).toContain('Take the nicer way.');
+  expect(html).toContain('Plan a walk');
   expect(html).toContain('Thiseio → Acropolis Museum');
   expect(html).toContain('Scenic scores combine pedestrian streets');
   expect(html).not.toContain('<!--app-html-->');
@@ -35,7 +35,7 @@ test('built HTML contains useful content with JavaScript disabled and unknown UR
   const context = await browser.newContext({ javaScriptEnabled: false });
   const page = await context.newPage();
   await page.goto(new URL('/', response.url()).href);
-  await expect(page.getByRole('heading', { name: 'Take the nicer way.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Plan a walk' })).toBeVisible();
   await expect(page.locator('noscript .map-failure')).toBeVisible();
   await page.locator('.panel-footer summary').click();
   await expect(
@@ -60,6 +60,8 @@ test('hydrates cleanly and runs all five Athens walks, swaps, slider, places, he
     await expect(page.locator('#fast-time')).toContainText('min');
     await expect(page.locator('#scenic-distance')).toContainText(/km| m/);
     if (index === 0) {
+      await expect(page.locator('.comparison')).toBeInViewport();
+      await page.screenshot({ path: 'docs/street-atlas-desktop.png' });
       await page.locator('#walk-warnings summary').click();
       await expect(page.locator('#warning-list li').first()).toBeVisible();
       if (await page.locator('#show-more').isVisible()) {
@@ -79,7 +81,15 @@ test('hydrates cleanly and runs all five Athens walks, swaps, slider, places, he
   await page.locator('#swap').click();
   await expect(page.locator('#to-input')).toHaveValue(previous);
   await expect(page.locator('#status')).toContainText('Your walk is ready.');
-  await page.locator('#detour').fill('1');
+  const slider = page.locator('#detour');
+  await slider.focus();
+  const sliderBefore = await slider.boundingBox();
+  await slider.press('ArrowRight');
+  await expect(slider).toBeFocused();
+  await expect(page.locator('#status')).toContainText('Your walk is ready.');
+  await expect(slider).toBeFocused();
+  expect((await slider.boundingBox())?.y).toBe(sliderBefore?.y);
+  await slider.fill('1');
   await expect(page.locator('#detour-value')).toHaveText('No extra distance');
   await expect(page.locator('#status')).toContainText('Your walk is ready.');
   await expect(page.locator('#route-benefit')).toContainText('The direct way');

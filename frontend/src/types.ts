@@ -5,8 +5,17 @@ export type Coordinates = [number, number];
 export type Endpoint = 0 | 1;
 export type Points = [Coordinates | null, Coordinates | null];
 export type Bbox = [number, number, number, number];
-export interface Place { id: string | number; name: string; type: string; coordinates: Coordinates }
-export interface SearchPlace { name: string; label: string; coordinates: Coordinates }
+export interface Place {
+  id: string | number;
+  name: string;
+  type: string;
+  coordinates: Coordinates;
+}
+export interface SearchPlace {
+  name: string;
+  label: string;
+  coordinates: Coordinates;
+}
 export interface Walk {
   geometry: LineString;
   length_m: number;
@@ -21,4 +30,9 @@ export interface Route {
   same_route: boolean;
   snapped: Record<'from' | 'to', { distance_m: number; coordinates: Coordinates }>;
 }
-export interface Example { a: Coordinates; b: Coordinates; names: [string, string]; title: string }
+export interface Example {
+  a: Coordinates;
+  b: Coordinates;
+  names: [string, string];
+  title: string;
+}

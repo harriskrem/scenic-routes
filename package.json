@@ -13,8 +13,11 @@
     "preview": "vite preview --host 127.0.0.1",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "lint": "biome lint --error-on-warnings .",
-    "lint:fix": "biome lint --write ."
+    "lint": "npm run lint:code && npm run format:check",
+    "lint:fix": "biome lint --write . && npm run format",
+    "format": "prettier --write \"frontend/**/*.{vue,ts,css,html}\" \"scripts/**/*.mjs\" \"*.{ts,json}\" .prettierrc.json .vscode/settings.json",
+    "format:check": "prettier --check \"frontend/**/*.{vue,ts,css,html}\" \"scripts/**/*.mjs\" \"*.{ts,json}\" .prettierrc.json .vscode/settings.json",
+    "lint:code": "biome lint --error-on-warnings ."
   },
   "dependencies": {
     "maplibre-gl": "6.16.0",
@@ -28,6 +31,7 @@
     "@vitejs/plugin-vue": "6.0.10",
     "@vue/test-utils": "2.4.6",
     "jsdom": "26.1.0",
+    "prettier": "3.9.10",
     "typescript": "5.9.3",
     "vite": "8.3.5",
     "vitest": "5.0.5",

@@ -3,18 +3,35 @@ import { afterEach, expect, it, vi } from 'vitest';
 import MapView from '../src/components/MapView.vue';
 
 const { create, instances } = vi.hoisted(() => {
-  const instances: { update: ReturnType<typeof vi.fn>; destroy: ReturnType<typeof vi.fn>; fit: ReturnType<typeof vi.fn> }[] = [];
+  const instances: {
+    update: ReturnType<typeof vi.fn>;
+    destroy: ReturnType<typeof vi.fn>;
+    fit: ReturnType<typeof vi.fn>;
+  }[] = [];
   const create = vi.fn(() => {
-    const instance = { update: vi.fn(), destroy: vi.fn(), fit: vi.fn() }; instances.push(instance); return instance;
+    const instance = { update: vi.fn(), destroy: vi.fn(), fit: vi.fn() };
+    instances.push(instance);
+    return instance;
   });
   return { create, instances };
 });
 vi.mock('../src/walkingMap', () => ({ createWalkingMap: create }));
-afterEach(() => { create.mockClear(); instances.splice(0); });
-const props = () => ({ points: [null, null] as [null, null], route: null, bbox: [23.68, 37.94, 23.78, 38.01] as [number, number, number, number], active: 0 as const, hint: 'Choose a point', select: vi.fn(() => true) });
+afterEach(() => {
+  create.mockClear();
+  instances.splice(0);
+});
+const props = () => ({
+  points: [null, null] as [null, null],
+  route: null,
+  bbox: [23.68, 37.94, 23.78, 38.01] as [number, number, number, number],
+  active: 0 as const,
+  hint: 'Choose a point',
+  select: vi.fn(() => true),
+});
 
 it('keeps one map while planner state changes and destroys it on unmount', async () => {
-  const wrapper = mount(MapView, { props: props() }); await flushPromises();
+  const wrapper = mount(MapView, { props: props() });
+  await flushPromises();
   expect(create).toHaveBeenCalledTimes(1);
   await wrapper.setProps({ points: [[23.73, 37.97], null] });
   expect(create).toHaveBeenCalledTimes(1);
@@ -24,6 +41,8 @@ it('keeps one map while planner state changes and destroys it on unmount', async
 });
 
 it('does not create a map if unmounted before its lazy import resolves', async () => {
-  const wrapper = mount(MapView, { props: props() }); wrapper.unmount(); await flushPromises();
+  const wrapper = mount(MapView, { props: props() });
+  wrapper.unmount();
+  await flushPromises();
   expect(create).not.toHaveBeenCalled();
 });

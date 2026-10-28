@@ -1,30 +1,23 @@
 {
-	"$schema": "https://biomejs.dev/schemas/2.6.3/schema.json",
-	"vcs": {
-		"enabled": true,
-		"clientKind": "git",
-		"useIgnoreFile": true
-	},
-	"files": {
-		"includes": [
-			"frontend/**",
-			"scripts/**",
-			"*.ts",
-			"package.json",
-			"tsconfig.json",
-			"biome.json"
-		]
-	},
-	"formatter": {
-		"enabled": false
-	},
-	"linter": {
-		"enabled": true,
-		"rules": {
-			"preset": "recommended"
-		}
-	},
-	"html": {
-		"experimentalFullSupportEnabled": true
-	}
+  "$schema": "https://biomejs.dev/schemas/2.6.3/schema.json",
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "includes": ["frontend/**", "scripts/**", "*.ts", "package.json", "tsconfig.json", "biome.json"]
+  },
+  "formatter": {
+    "enabled": false
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended"
+    }
+  },
+  "html": {
+    "experimentalFullSupportEnabled": true
+  }
 }

@@ -10,5 +10,12 @@
     "noEmit": true,
     "esModuleInterop": true
   },
-  "include": ["frontend/src/**/*.ts", "frontend/src/**/*.vue", "vite.config.ts", "vitest.config.ts", "playwright.config.ts", "frontend/tests/**/*.ts"]
+  "include": [
+    "frontend/src/**/*.ts",
+    "frontend/src/**/*.vue",
+    "vite.config.ts",
+    "vitest.config.ts",
+    "playwright.config.ts",
+    "frontend/tests/**/*.ts"
+  ]
 }

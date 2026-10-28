@@ -2,18 +2,27 @@ import { test, expect, type Page } from '@playwright/test';
 
 async function openApp(page: Page) {
   await page.goto('/');
-  await expect(page.locator('.map-region')).toHaveAttribute('data-map-ready', 'true', { timeout: 60_000 });
+  await expect(page.locator('.map-region')).toHaveAttribute('data-map-ready', 'true', {
+    timeout: 60_000,
+  });
   await expect(page.locator('#map canvas')).toHaveCount(1);
 }
 async function example(page: Page, index = 0) {
   if (index === 2 || index === 4) await page.locator('.extra-walks summary').click();
   await page.locator(`[data-example="${index}"]`).click();
-  await expect(page.locator('#status')).toHaveText('Your walk is ready. Drag either pin to change it.', { timeout: 30_000 });
+  await expect(page.locator('#status')).toHaveText(
+    'Your walk is ready. Drag either pin to change it.',
+    { timeout: 30_000 },
+  );
   await expect(page.locator('#route-results')).toBeVisible();
 }
 
-test('built HTML contains useful content with JavaScript disabled and unknown URLs return 404', async ({ browser, request }) => {
-  const response = await request.get('/'); const html = await response.text();
+test('built HTML contains useful content with JavaScript disabled and unknown URLs return 404', async ({
+  browser,
+  request,
+}) => {
+  const response = await request.get('/');
+  const html = await response.text();
   expect(response.status()).toBe(200);
   expect(html).toContain('Scenic Walking Routes in Athens');
   expect(html).toContain('Take the nicer way.');
@@ -24,18 +33,25 @@ test('built HTML contains useful content with JavaScript disabled and unknown UR
   expect((await request.get('/missing-page')).status()).toBe(404);
   expect((await request.get('/api/health')).status()).toBe(200);
   const context = await browser.newContext({ javaScriptEnabled: false });
-  const page = await context.newPage(); await page.goto(new URL('/', response.url()).href);
+  const page = await context.newPage();
+  await page.goto(new URL('/', response.url()).href);
   await expect(page.getByRole('heading', { name: 'Take the nicer way.' })).toBeVisible();
   await expect(page.locator('noscript .map-failure')).toBeVisible();
   await page.locator('.panel-footer summary').click();
-  await expect(page.getByText('Scenic scores combine pedestrian streets', { exact: false })).toBeVisible();
+  await expect(
+    page.getByText('Scenic scores combine pedestrian streets', { exact: false }),
+  ).toBeVisible();
   await context.close();
 });
 
-test('hydrates cleanly and runs all five Athens walks, swaps, slider, places, heatmap and reset', async ({ page }) => {
+test('hydrates cleanly and runs all five Athens walks, swaps, slider, places, heatmap and reset', async ({
+  page,
+}) => {
   const errors: string[] = [];
-  page.on('pageerror', error => errors.push(error.message));
-  page.on('console', message => { if (/hydration/i.test(message.text())) errors.push(message.text()); });
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => {
+    if (/hydration/i.test(message.text())) errors.push(message.text());
+  });
   await openApp(page);
   await page.screenshot({ path: 'docs/vue-desktop.png' });
   for (const index of [0, 1, 2, 3, 4]) {
@@ -77,7 +93,9 @@ test('hydrates cleanly and runs all five Athens walks, swaps, slider, places, he
   expect(errors).toEqual([]);
 });
 
-test('phone layout supports map selection, pin dragging and keyboard search without autocomplete', async ({ page }) => {
+test('phone layout supports map selection, pin dragging and keyboard search without autocomplete', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openApp(page);
   await page.screenshot({ path: 'docs/vue-mobile.png' });
@@ -98,9 +116,13 @@ test('phone layout supports map selection, pin dragging and keyboard search with
   await page.locator('#clear-route').click();
   let requests = 0;
   // Deterministic search fixture: do not repeatedly hit the rate-limited public provider.
-  await page.route('**/api/search?*', route => {
+  await page.route('**/api/search?*', (route) => {
     requests++;
-    return route.fulfill({ json: { results: [{ name: 'Acropolis Museum', label: 'Athens', coordinates: [23.7286, 37.9685] }] } });
+    return route.fulfill({
+      json: {
+        results: [{ name: 'Acropolis Museum', label: 'Athens', coordinates: [23.7286, 37.9685] }],
+      },
+    });
   });
   await page.locator('#from-input').fill('Museum');
   expect(requests).toBe(0);
@@ -119,18 +141,27 @@ test('phone layout supports map selection, pin dragging and keyboard search with
   expect(requests).toBe(2);
 });
 
-test('search empty/error and route error states recover without breaking the planner', async ({ page }) => {
+test('search empty/error and route error states recover without breaking the planner', async ({
+  page,
+}) => {
   await openApp(page);
-  await page.route('**/api/search?*', route => route.fulfill({ json: { results: [] } }));
+  await page.route('**/api/search?*', (route) => route.fulfill({ json: { results: [] } }));
   await page.locator('#from-input').fill('Unknown place');
   await page.locator('#from-input').press('Enter');
   await expect(page.locator('.no-results').first()).toBeVisible();
   await page.unroute('**/api/search?*');
-  await page.route('**/api/search?*', route => route.fulfill({ status: 502, json: { detail: 'Place search is unavailable.' } }));
+  await page.route('**/api/search?*', (route) =>
+    route.fulfill({ status: 502, json: { detail: 'Place search is unavailable.' } }),
+  );
   await page.locator('#from-input').press('Enter');
   await expect(page.locator('#status')).toHaveText('Place search is unavailable.');
   await expect(page.locator('#from-form button')).toBeEnabled();
-  await page.route('**/api/route?*', route => route.fulfill({ status: 422, json: { detail: 'Choose points closer to the walking network.' } }));
+  await page.route('**/api/route?*', (route) =>
+    route.fulfill({
+      status: 422,
+      json: { detail: 'Choose points closer to the walking network.' },
+    }),
+  );
   await page.locator('[data-example="0"]').click();
   await expect(page.locator('#status')).toHaveText('Choose points closer to the walking network.');
   await expect(page.locator('#find-route')).toBeEnabled();

@@ -127,7 +127,7 @@ npm run build
 PYTHONPATH=backend .venv/bin/python -m scenic.validate_athens
 ```
 
-Biome 2.6.3 checks frontend TypeScript, Vue components, HTML, CSS, build scripts, and configuration. `npm run lint` fails on warnings as well as errors; `npm run lint:fix` applies safe fixes. Vue template support is experimental, so `vue-tsc` remains part of the build. Local CSS suppressions document intentional hidden/reduced-motion rules and MapLibre styling overrides.
+Biome 2.6.3 checks frontend TypeScript, Vue components, HTML, CSS, build scripts, and configuration. `npm run lint` runs Biome (failing on warnings as well as errors) followed by a Prettier formatting check. `npm run lint:fix` applies safe Biome fixes and then formats with Prettier. `npm run format` formats frontend code, build scripts, and configuration; `npm run format:check` only checks. `.prettierrc.json` is the formatting source of truth (2 spaces, single quotes, semicolons, and a 100-column target). Biome’s formatter stays disabled. VS Code/Cursor workspace settings select the Prettier extension for frontend formatting on save; the extension must be installed in the editor. Vue template support is experimental, so `vue-tsc` remains part of the build. Local CSS suppressions document intentional hidden/reduced-motion rules and MapLibre styling overrides.
 
 Frontend tests cover request cancellation, stale responses, slider debounce, invalid endpoints, and map component lifecycle. Browser tests use the built app with the cached Athens dataset and external map tiles:
 

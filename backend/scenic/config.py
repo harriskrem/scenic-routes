@@ -13,7 +13,7 @@ if len(BBOX) != 4 or not (-180 <= BBOX[0] < BBOX[2] <= 180 and -90 <= BBOX[1] < 
 CRS = "EPSG:32634"
 WALK_METRES_PER_MINUTE = 80  # 4.8 km/h; excludes stops and slope.
 MAX_SNAP_METRES = 200
-USER_AGENT = "ScenicRoutesAthens/0.1 (local walking-route prototype)"
+USER_AGENT = "ScenicRoutes/0.2 (local walking-route planner)"
 NOMINATIM_URL = os.getenv("SCENIC_NOMINATIM_URL", "https://nominatim.openstreetmap.org/search")
 RAW_KEY = hashlib.sha256(json.dumps(BBOX).encode()).hexdigest()[:12]
 

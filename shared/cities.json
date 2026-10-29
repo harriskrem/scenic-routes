@@ -1,0 +1,112 @@
+[
+  {
+    "id": "athens",
+    "name": "Athens",
+    "localName": "Αθήνα",
+    "country": "gr",
+    "languages": "en,el",
+    "bbox": [23.68, 37.94, 23.78, 38.01],
+    "center": [23.731, 37.975],
+    "zoom": 14,
+    "coverageLabel": "Central Athens",
+    "boundaryQuery": null,
+    "examples": [
+      {
+        "a": [23.7206, 37.9767],
+        "b": [23.7286, 37.9685],
+        "names": ["Thiseio", "Acropolis Museum"],
+        "title": "Around the ancient city"
+      },
+      {
+        "a": [23.7348, 37.9755],
+        "b": [23.7411, 37.9683],
+        "names": ["Syntagma", "Panathenaic Stadium"],
+        "title": "A green pause in the city"
+      },
+      {
+        "a": [23.728, 37.9841],
+        "b": [23.7286, 37.9685],
+        "names": ["Omonia", "Acropolis Museum"],
+        "title": "Into the old city"
+      },
+      {
+        "a": [23.7348, 37.9755],
+        "b": [23.713, 37.9785],
+        "names": ["Syntagma", "Gazi / Technopolis"],
+        "title": "From the square to the city’s west"
+      },
+      {
+        "a": [23.7413, 37.9772],
+        "b": [23.7256, 37.976],
+        "names": ["Kolonaki Square", "Monastiraki"],
+        "title": "Down to the old market"
+      }
+    ]
+  },
+  {
+    "id": "luxembourg",
+    "name": "Luxembourg City",
+    "localName": "Lëtzebuerg",
+    "country": "lu",
+    "languages": "en,fr,de,lb",
+    "bbox": [6.05, 49.55, 6.22, 49.67],
+    "center": [6.13, 49.611],
+    "zoom": 12,
+    "coverageLabel": "Luxembourg City",
+    "boundaryQuery": "R407489",
+    "examples": [
+      {
+        "a": [6.1296, 49.6113],
+        "b": [6.1349, 49.6081],
+        "names": ["Place Guillaume II", "Neumünster Abbey"],
+        "title": "From the old town to the Grund"
+      },
+      {
+        "a": [6.1342, 49.5995],
+        "b": [6.1296, 49.6113],
+        "names": ["Luxembourg station", "Place Guillaume II"],
+        "title": "Into the heart of the city"
+      },
+      {
+        "a": [6.1272, 49.6096],
+        "b": [6.1104, 49.6045],
+        "names": ["Pont Adolphe", "Parc de Merl"],
+        "title": "A green walk west"
+      }
+    ],
+    "boundaryByOsmId": true
+  },
+  {
+    "id": "amsterdam",
+    "name": "Amsterdam",
+    "localName": "Amsterdam",
+    "country": "nl",
+    "languages": "en,nl",
+    "bbox": [4.72, 52.27, 5.11, 52.44],
+    "center": [4.895, 52.37],
+    "zoom": 11,
+    "coverageLabel": "Amsterdam municipality",
+    "boundaryQuery": "R47811",
+    "examples": [
+      {
+        "a": [4.9003, 52.378],
+        "b": [4.8926, 52.3731],
+        "names": ["Amsterdam Centraal", "Dam Square"],
+        "title": "From the station to the square"
+      },
+      {
+        "a": [4.8797, 52.3579],
+        "b": [4.8691, 52.3579],
+        "names": ["Museumplein", "Vondelpark"],
+        "title": "Art and a little greenery"
+      },
+      {
+        "a": [4.8838, 52.3745],
+        "b": [4.8717, 52.3867],
+        "names": ["Westerkerk", "Westerpark"],
+        "title": "From the canals to the park"
+      }
+    ],
+    "boundaryByOsmId": true
+  }
+]

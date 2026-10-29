@@ -278,6 +278,7 @@ it('locks map taps and endpoint dragging until Change route unlocks editing', ()
   dragStart();
   expect(events.select).toHaveBeenCalledWith(0, [23.73, 37.975]);
   expect(events.dragStart).toHaveBeenCalledTimes(1);
+  expect(events.dragStart).toHaveBeenCalledWith(0);
   instance.destroy();
 });
 

@@ -1,7 +1,8 @@
-import { computed, onScopeDispose, reactive, ref, shallowRef } from 'vue';
+import { computed, onScopeDispose, reactive, ref, shallowRef, watch } from 'vue';
 import { errorMessage, json } from './api';
+import { cityCatalog, inCoverage } from './cities';
 import type {
-  Bbox,
+  City,
   Coordinates,
   Endpoint,
   Example,
@@ -15,13 +16,31 @@ export function usePlanner() {
   const points = ref<Points>([null, null]);
   const labels = ref<[string, string]>(['', '']);
   const active = ref<Endpoint>(0);
-  const bbox = ref<Bbox>([23.68, 37.94, 23.78, 38.01]);
+  const cities = ref<City[]>(cityCatalog);
+  const cityId = ref('athens');
+  const city = computed(
+    () => cities.value.find((item) => item.id === cityId.value) ?? cities.value[0],
+  );
+  const bbox = computed(() => city.value.bbox);
+  const examples = computed(() => city.value.examples);
+  const locationBusy = ref(false);
+  const startLocationBusy = ref(false);
+  const locationMessage = ref('');
+  let interactionVersion = 0;
+  let locationVersion = 0;
+  let startLocationVersion = 0;
   const route = shallowRef<Route | null>(null);
   const detour = ref(1.3);
   const selection = ref<RouteSelection>('scenic');
   const hasCalculated = ref(false);
   const busy = ref(false);
-  const canCalculate = computed(() => points.value.every(Boolean) && !busy.value);
+  const canCalculate = computed(
+    () =>
+      points.value.every(Boolean) &&
+      !busy.value &&
+      !startLocationBusy.value &&
+      city.value.available === true,
+  );
   const status = reactive({ message: 'Choose two places, or try a walk below.', error: false });
   const searches = reactive([
     { results: [] as SearchPlace[], visible: false, busy: false },
@@ -51,23 +70,29 @@ export function usePlanner() {
     Object.assign(searches[index], { results: [], visible: false, busy: false });
   }
   function invalidateRoute() {
+    interactionVersion++;
     routeVersion++;
     routeController?.abort();
     route.value = null;
     busy.value = false;
     report('Choose a route preference, then calculate your walk.');
   }
+  function cancelStartLocation() {
+    const wasLocating = startLocationBusy.value;
+    startLocationVersion++;
+    startLocationBusy.value = false;
+    if (wasLocating) report('Location request cancelled. Your points are unchanged.');
+  }
+  function startDrag(index: Endpoint) {
+    if (index === 0) cancelStartLocation();
+    invalidateRoute();
+  }
   function setPoint(index: Endpoint, coordinates: Coordinates, label = 'Point on the map') {
     if (disposed) return false;
-    const [west, south, east, north] = bbox.value;
-    if (
-      coordinates[0] < west ||
-      coordinates[0] > east ||
-      coordinates[1] < south ||
-      coordinates[1] > north
-    ) {
+    if (index === 0) cancelStartLocation();
+    if (!inCoverage(coordinates, city.value.coverage)) {
       report(
-        'Choose a place inside central Athens. Use the fit-map button to return to the area.',
+        `Choose a place inside ${city.value.coverageLabel}. Use the fit-map button to return to the area.`,
         true,
       );
       return false;
@@ -85,6 +110,7 @@ export function usePlanner() {
     return true;
   }
   function edit(index: Endpoint, value: string) {
+    if (index === 0) cancelStartLocation();
     labels.value[index] = value;
     clearSearch(index);
     invalidateRoute();
@@ -103,10 +129,10 @@ export function usePlanner() {
     const controller = new AbortController();
     searchControllers[index] = controller;
     searches[index].busy = true;
-    report('Looking for that place in central Athens…');
+    report(`Looking for that place in ${city.value.name}…`);
     try {
       const data = await json<{ results: SearchPlace[] }>(
-        `/api/search?q=${encodeURIComponent(query)}`,
+        `/api/search?city=${cityId.value}&q=${encodeURIComponent(query)}`,
         controller.signal,
       );
       if (disposed || version !== searchVersions[index]) return;
@@ -130,7 +156,7 @@ export function usePlanner() {
     }
   }
   async function findRoute() {
-    if (disposed) return;
+    if (disposed || startLocationBusy.value || !city.value.available) return;
     const [from, to] = points.value;
     if (!from || !to) {
       report('Choose both a starting point and a destination first.', true);
@@ -144,6 +170,7 @@ export function usePlanner() {
       from: [...from].reverse().join(','),
       to: [...to].reverse().join(','),
       detour: String(detour.value),
+      city: cityId.value,
     });
     busy.value = true;
     report('Comparing public walking paths…');
@@ -171,6 +198,7 @@ export function usePlanner() {
     report('Choose new points or drag A and B, then recalculate your walk.');
   }
   function reset() {
+    cancelStartLocation();
     invalidateRoute();
     hasCalculated.value = false;
     points.value = [null, null];
@@ -194,32 +222,216 @@ export function usePlanner() {
     setPoint(0, example.a, example.names[0]);
     setPoint(1, example.b, example.names[1]);
   }
-  async function loadHealth() {
+  function stored(key: string) {
     try {
-      const health = await json<{ status: string; bbox: Bbox }>(
-        '/api/health',
-        healthController.signal,
-      );
-      if (disposed) return;
-      bbox.value = health.bbox;
-      if (health.status !== 'ready')
-        report(
-          'The Athens walking data is not ready. Build the dataset and restart the app.',
-          true,
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  }
+  function remember(key: string, value: string) {
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      /* Storage may be disabled. */
+    }
+  }
+  function setCity(id: string, source: 'manual' | 'location' | 'restore' = 'manual') {
+    if (disposed || !cities.value.some((item) => item.id === id)) return;
+    if (source === 'manual') {
+      cancelStartLocation();
+      interactionVersion++;
+      locationVersion++;
+      locationBusy.value = false;
+      locationMessage.value = '';
+    }
+    if (cityId.value !== id) {
+      reset();
+      cityId.value = id;
+      if (!city.value.available)
+        report(`Walking data for ${city.value.name} is not ready yet. Choose another city.`, true);
+    }
+    remember('scenic-city', id);
+  }
+  async function locate(automatic = false) {
+    if (disposed) return;
+    if (!automatic) cancelStartLocation();
+    const version = ++locationVersion;
+    const intent = interactionVersion;
+    if (!navigator.geolocation || !window.isSecureContext) {
+      locationMessage.value = 'Location is unavailable here. Choose a city.';
+      return;
+    }
+    if (automatic && stored('scenic-location-requested')) {
+      try {
+        const permission = await navigator.permissions.query({ name: 'geolocation' });
+        if (disposed || version !== locationVersion || intent !== interactionVersion) return;
+        if (permission.state !== 'granted') {
+          if (permission.state === 'denied')
+            locationMessage.value = 'Location access is off. Choose a city.';
+          return;
+        }
+      } catch {
+        return;
+      }
+    }
+    if (disposed || version !== locationVersion || intent !== interactionVersion) return;
+    remember('scenic-location-requested', 'yes');
+    locationBusy.value = true;
+    locationMessage.value = 'Finding your city…';
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        if (disposed || version !== locationVersion) return;
+        locationBusy.value = false;
+        if (intent !== interactionVersion) {
+          locationMessage.value = '';
+          return;
+        }
+        const point: Coordinates = [position.coords.longitude, position.coords.latitude];
+        const match = cities.value.find(
+          (item) => item.available && inCoverage(point, item.coverage),
         );
+        if (match) {
+          setCity(match.id, 'location');
+          locationMessage.value = `Showing ${match.name}.`;
+        } else locationMessage.value = 'No supported area nearby. Choose a city.';
+      },
+      (error) => {
+        if (disposed || version !== locationVersion) return;
+        locationBusy.value = false;
+        if (intent !== interactionVersion) {
+          locationMessage.value = '';
+          return;
+        }
+        locationMessage.value =
+          error.code === 1
+            ? 'Location access was denied. Choose a city.'
+            : error.code === 3
+              ? 'Location took too long. Try again or choose a city.'
+              : 'Couldn’t find your location. Choose a city.';
+      },
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 },
+    );
+  }
+  function locateStart(onLocated?: (point: Coordinates) => void) {
+    if (disposed) return;
+    cancelStartLocation();
+    interactionVersion++;
+    locationVersion++;
+    locationBusy.value = false;
+    locationMessage.value = '';
+    clearSearch(0);
+    if (!navigator.geolocation || !window.isSecureContext) {
+      report(
+        'Current location is unavailable here. Choose your starting point on the map or search for it.',
+        true,
+      );
+      return;
+    }
+    if (city.value.available !== true) {
+      report(`Walking data for ${city.value.name} is not ready yet. Choose another city.`, true);
+      return;
+    }
+    const version = startLocationVersion;
+    const selectedCity = cityId.value;
+    startLocationBusy.value = true;
+    remember('scenic-location-requested', 'yes');
+    report('Finding your current location…');
+    const current = () =>
+      !disposed && version === startLocationVersion && selectedCity === cityId.value;
+    const failed = (message: string) => {
+      if (!current()) return;
+      startLocationBusy.value = false;
+      report(message, true);
+    };
+    try {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          if (!current()) return;
+          startLocationBusy.value = false;
+          const point: Coordinates = [position.coords.longitude, position.coords.latitude];
+          if (!inCoverage(point, city.value.coverage)) {
+            failed(
+              `Your current location is outside ${city.value.coverageLabel}. Choose a starting point here or change the city.`,
+            );
+            return;
+          }
+          if (setPoint(0, point, 'Current location')) {
+            report(
+              points.value[1]
+                ? 'Starting point set to your current location. Calculate your walk when ready.'
+                : 'Starting point set to your current location. Choose a destination.',
+            );
+            onLocated?.(point);
+          }
+        },
+        (error) =>
+          failed(
+            error.code === 1
+              ? 'Location access was denied. Allow location access or choose your starting point manually.'
+              : error.code === 3
+                ? 'Finding your starting location took too long. Try GPS again or choose it manually.'
+                : 'Couldn’t find your starting location. Try GPS again or choose it manually.',
+          ),
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 },
+      );
+    } catch {
+      failed('Current location is unavailable here. Choose your starting point manually.');
+    }
+  }
+  async function loadHealth() {
+    const remembered = stored('scenic-city');
+    if (remembered) setCity(remembered, 'restore');
+    const restoredIntent = interactionVersion;
+    try {
+      const data = await json<{ cities: City[] }>('/api/cities', healthController.signal);
+      if (disposed) return;
+      // Only accept known city IDs, keeping the shared catalog as the allowlist.
+      const knownCities = data.cities.filter((item) =>
+        cityCatalog.some((known) => known.id === item.id),
+      );
+      if (!knownCities.length) throw new Error('No cities available');
+      cities.value = knownCities;
+      if (!knownCities.some((item) => item.id === cityId.value))
+        setCity(knownCities[0].id, 'restore');
+      if (!city.value.available)
+        report(`Walking data for ${city.value.name} is not ready yet. Choose another city.`, true);
+      else if (status.message.startsWith('Walking data for'))
+        report('Choose two places, or try a walk below.');
+      if (interactionVersion === restoredIntent) void locate(true);
     } catch {
       if (!healthController.signal.aborted)
         report('The local server is unavailable. Restart it, then reload this page.', true);
     }
   }
+  watch(
+    selection,
+    () => {
+      interactionVersion++;
+    },
+    { flush: 'sync' },
+  );
   onScopeDispose(() => {
     disposed = true;
+    cancelStartLocation();
+    locationVersion++;
     invalidateRoute();
     clearSearch(0);
     clearSearch(1);
     healthController.abort();
   });
   return {
+    cities,
+    cityId,
+    city,
+    examples,
+    locationBusy,
+    startLocationBusy,
+    locationMessage,
+    setCity,
+    locate,
+    locateStart,
+    startDrag,
     points,
     labels,
     active,

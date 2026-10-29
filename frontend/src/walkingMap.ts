@@ -6,6 +6,9 @@ import { json, errorMessage } from './api';
 import type { Bbox, Coordinates, Endpoint, Place, Points, Route, RouteSelection } from './types';
 
 export interface MapSnapshot {
+  cityId?: string;
+  center?: Coordinates;
+  zoom?: number;
   points: Points;
   editable: boolean;
   route: Route | null;
@@ -15,7 +18,7 @@ export interface MapSnapshot {
 }
 interface Events {
   select: (index: Endpoint, point: Coordinates) => boolean;
-  dragStart: () => void;
+  dragStart: (index: Endpoint) => void;
   place: (id: Place['id'] | null) => void;
   ready: () => void;
   failure: (failed: boolean) => void;
@@ -42,9 +45,9 @@ export function createWalkingMap(container: HTMLElement, initial: MapSnapshot, e
   const map = new maplibregl.Map({
     container,
     style: 'https://tiles.openfreemap.org/styles/liberty',
-    center: [23.731, 37.975],
-    zoom: 14,
-    minZoom: 11,
+    center: initial.center ?? [23.731, 37.975],
+    zoom: initial.zoom ?? 14,
+    minZoom: 8,
     maxZoom: 19,
     attributionControl: {},
   });
@@ -181,7 +184,7 @@ export function createWalkingMap(container: HTMLElement, initial: MapSnapshot, e
         .setLngLat(point)
         .addTo(map);
       marker.on('dragstart', () => {
-        if (snapshot.editable) events.dragStart();
+        if (snapshot.editable) events.dragStart(index);
       });
       marker.on('dragend', () => {
         if (!snapshot.editable) return;
@@ -262,7 +265,7 @@ export function createWalkingMap(container: HTMLElement, initial: MapSnapshot, e
     });
     ready = true;
     drawRoute();
-    if (snapshot.route) fitView();
+    fitView(false);
     events.ready();
     events.failure(false);
   });
@@ -301,11 +304,12 @@ export function createWalkingMap(container: HTMLElement, initial: MapSnapshot, e
       if (disposed) return;
       const changedRoute = snapshot.route !== next.route;
       const changedSelection = snapshot.selection !== next.selection;
+      const changedBounds = snapshot.bbox !== next.bbox;
       snapshot = next;
       syncMarkers();
       drawRoute();
       if (changedRoute || changedSelection) syncPlaces();
-      if (changedRoute && next.route && ready) fitView();
+      if (ready && ((changedRoute && next.route) || changedBounds)) fitView();
     },
     fit: fitView,
     flyTo(coordinates: Coordinates) {
@@ -320,7 +324,7 @@ export function createWalkingMap(container: HTMLElement, initial: MapSnapshot, e
       try {
         if (!map.getSource('niceness')) {
           const data = await json<FeatureCollection>(
-            '/api/niceness.geojson',
+            `/api/niceness.geojson?city=${snapshot.cityId ?? 'athens'}`,
             heatmapController.signal,
           );
           if (disposed) return false;

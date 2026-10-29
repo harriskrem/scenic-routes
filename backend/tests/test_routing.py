@@ -66,8 +66,7 @@ def test_invalid_detour(tiny_graph, detour):
 def test_paths_are_simple_positive_cost_and_cached(tiny_graph):
     router = Router(tiny_graph)
     assert all(0 <= beta < 1 for beta in BETAS)
-    for graph in router.candidates:
-        assert all(data['weight'] > 0 for _, _, data in graph.edges(data=True))
+    assert all(cost > 0 for _, _, data in router.network.edges(data=True) for cost in data['costs'])
     router.paths(1, 4, 1.3)
     before = router.paths.cache_info().hits
     router.paths(1, 4, 1.3)

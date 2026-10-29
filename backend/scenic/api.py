@@ -1,66 +1,72 @@
 """Single-process local app: API and static frontend on the same origin."""
 
-import json
-import logging
 from contextlib import asynccontextmanager
 
 import httpx
-import osmnx as ox
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
-from .config import BBOX, DATA_DIR, ROOT
+from .config import ROOT
+from .cities import CITIES, artifact_file, city_config, coverage_geometry
+from .datasets import DatasetStore, load_dataset
+from shapely.geometry import mapping
 from .geocoding import Geocoder
-from .routing import RouteError, Router
+from .routing import RouteError
 
 
-def load_dataset():
-    path = DATA_DIR / "manifest.json"
-    if not path.exists():
-        return None, None
-    manifest = json.loads(path.read_text())
-    if tuple(manifest["bbox"]) != BBOX:
-        raise RuntimeError("Cached area differs from SCENIC_BBOX. Rebuild the data.")
-    graph = ox.load_graphml(DATA_DIR / manifest["graph"], edge_dtypes={"niceness": float,
-        **{f"feature_{key}": float for key in ("green", "culture", "quiet", "street", "archaeology", "square")}})
-    return Router(graph), manifest
-
-
-def create_app(router=None, manifest=None):
+def create_app(router=None, manifest=None, store=None):
     @asynccontextmanager
     async def lifespan(app):
-        if app.state.router is None:
-            try:
-                app.state.router, app.state.manifest = load_dataset()
-            except (OSError, ValueError, RuntimeError, KeyError):
-                logging.exception("Could not load cached Athens dataset")
         yield
         app.state.geocoder.close()
 
-    app = FastAPI(title="Scenic Routes · Athens", version="0.1.0", lifespan=lifespan)
-    app.state.router = router
-    app.state.manifest = manifest
+    app = FastAPI(title="Scenic Routes", version="0.2.0", lifespan=lifespan)
+    app.state.datasets = store or DatasetStore(loader=lambda city: load_dataset() if city == "athens" else load_dataset(city))
+    if router is not None:
+        app.state.datasets.cache["athens"] = (router, manifest)
     app.state.geocoder = Geocoder()
     app.add_middleware(GZipMiddleware, minimum_size=1000)
     app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"], allow_methods=["GET"])
 
-    def ready(request):
-        if request.app.state.router is None:
-            raise HTTPException(503, "The Athens walking data is not ready. Build the dataset, then restart the app.")
-        return request.app.state.router
+    def selected(city):
+        try:
+            return city_config(city)
+        except KeyError as exc:
+            raise HTTPException(404, "That city is not supported.") from exc
+
+    def ready(request, city):
+        definition = selected(city)
+        engine, _ = request.app.state.datasets.get(city)
+        if engine is None:
+            raise HTTPException(503, f"The {definition['name']} walking data is not ready. Build the dataset, then retry.")
+        return engine
+
+    @app.get("/api/cities")
+    def cities(request: Request):
+        results = []
+        for city_id, definition in CITIES.items():
+            meta = request.app.state.datasets.metadata(city_id)
+            coverage = coverage_geometry(city_id, meta)
+            results.append({**{key: value for key, value in definition.items() if key not in {"boundaryQuery", "boundaryByOsmId"}},
+                "bbox": meta["bbox"] if meta else definition["bbox"],
+                "coverage": mapping(coverage) if coverage is not None else None,
+                "available": request.app.state.datasets.available(city_id),
+                "built_at": meta.get("built_at") if meta else None})
+        return {"cities": results}
 
     @app.get("/api/health")
-    def health(request: Request):
-        meta = request.app.state.manifest
-        return {"status": "ready" if request.app.state.router is not None else "data_missing", "bbox": BBOX,
-                "built_at": meta.get("built_at") if meta else None}
+    def health(request: Request, city: str = "athens"):
+        definition = selected(city)
+        meta = request.app.state.datasets.metadata(city)
+        return {"city": city, "status": "ready" if request.app.state.datasets.available(city) else "data_missing",
+                "bbox": meta["bbox"] if meta else definition["bbox"], "built_at": meta.get("built_at") if meta else None}
 
     @app.get("/api/route")
-    def route(request: Request, from_: str = Query(alias="from"), to: str = Query(), detour: float = Query(1.3, ge=1, le=2)):
-        engine = ready(request)
+    def route(request: Request, from_: str = Query(alias="from"), to: str = Query(), detour: float = Query(1.3, ge=1, le=2), city: str = "athens"):
+        engine = ready(request, city)
         def coordinate(value):
             try:
                 pair = tuple(float(n.strip()) for n in value.split(","))
@@ -75,17 +81,25 @@ def create_app(router=None, manifest=None):
             raise HTTPException(422, str(exc)) from exc
 
     @app.get("/api/niceness.geojson")
-    def heatmap(request: Request):
-        ready(request)
-        if request.app.state.manifest is None:
+    def heatmap(request: Request, city: str = "athens"):
+        selected(city)
+        meta = request.app.state.datasets.metadata(city)
+        if not request.app.state.datasets.available(city) or meta is None:
             raise HTTPException(503, "The street heatmap is not available.")
-        return FileResponse(DATA_DIR / request.app.state.manifest["heatmap"], media_type="application/geo+json",
+        path = artifact_file(city, meta, "heatmap")
+        if not path.is_file():
+            raise HTTPException(503, "The street heatmap is not available.")
+        return FileResponse(path, media_type="application/geo+json",
                             headers={"Cache-Control": "public, max-age=3600"})
 
     @app.get("/api/search")
-    def search(request: Request, q: str = Query(min_length=3, max_length=120)):
+    def search(request: Request, q: str = Query(min_length=3, max_length=120), city: str = "athens"):
+        definition = selected(city)
+        if not request.app.state.datasets.available(city):
+            raise HTTPException(503, f"The {definition['name']} walking data is not ready. Build the dataset, then retry.")
+        meta = request.app.state.datasets.metadata(city)
         try:
-            return {"results": request.app.state.geocoder.search(q)}
+            return {"results": request.app.state.geocoder.search(q, city, meta)}
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         except (httpx.HTTPError, KeyError, TypeError) as exc:

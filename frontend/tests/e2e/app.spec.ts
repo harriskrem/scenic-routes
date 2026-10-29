@@ -175,7 +175,7 @@ test('search empty/error and route error states recover without breaking the pla
   );
   await page.locator('#from-input').press('Enter');
   await expect(page.locator('#status')).toHaveText('Place search is unavailable.');
-  await expect(page.locator('#from-form button')).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Search starting place' })).toBeEnabled();
   await page.route('**/api/route?*', (route) =>
     route.fulfill({
       status: 422,

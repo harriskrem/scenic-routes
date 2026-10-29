@@ -44,7 +44,7 @@ const traits = computed(() => {
   return [
     features.street > 0.65 && 'Pedestrian-friendly',
     features.green > 0.15 && 'Patches of green',
-    features.archaeology > 0.12 && 'Ancient Athens',
+    features.archaeology > 0.12 && 'Historic places',
     features.culture > 0.15 && 'Culture along the way',
     features.quiet > 0.8 && 'Away from main roads',
   ]

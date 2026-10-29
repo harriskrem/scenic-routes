@@ -7,6 +7,7 @@ const props = defineProps<{
   results: SearchPlace[];
   visible: boolean;
   busy: boolean;
+  locationBusy?: boolean;
 }>();
 const emit = defineEmits<{
   edit: [value: string];
@@ -14,6 +15,7 @@ const emit = defineEmits<{
   dismiss: [];
   search: [];
   select: [place: SearchPlace];
+  locate: [];
 }>();
 const name = props.index === 0 ? 'from' : 'to';
 </script>
@@ -28,7 +30,9 @@ const name = props.index === 0 ? 'from' : 'to';
       index === 0 ? 'A' : 'B'
     }}</label>
     <div class="input-wrap">
-      <label class="field-label" :for="`${name}-input`">{{ index === 0 ? 'From' : 'To' }}</label>
+      <label class="field-label" :for="`${name}-input`">{{
+        index === 0 ? (locationBusy ? 'From · Locating…' : 'From') : 'To'
+      }}</label>
       <input
         :id="`${name}-input`"
         type="search"
@@ -42,6 +46,19 @@ const name = props.index === 0 ? 'from' : 'to';
         @keydown.esc.prevent="emit('dismiss')"
       />
     </div>
+    <button
+      v-if="index === 0"
+      id="from-location"
+      type="button"
+      class="search-button start-location-button"
+      :disabled="locationBusy"
+      :aria-busy="Boolean(locationBusy)"
+      aria-label="Use my current location as starting point"
+      title="Use my current location as starting point"
+      @click="emit('locate')"
+    >
+      <AtlasIcon name="locate" />
+    </button>
     <button
       type="submit"
       class="search-button"

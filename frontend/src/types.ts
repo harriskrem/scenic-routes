@@ -1,4 +1,4 @@
-import type { LineString } from 'geojson';
+import type { LineString, Polygon, MultiPolygon } from 'geojson';
 
 // API query pairs are lat,lng; map and GeoJSON positions are lng,lat.
 export type Coordinates = [number, number];
@@ -36,4 +36,19 @@ export interface Example {
   b: Coordinates;
   names: [string, string];
   title: string;
+}
+export interface City {
+  id: string;
+  name: string;
+  localName: string;
+  country: string;
+  languages: string;
+  bbox: Bbox;
+  center: Coordinates;
+  zoom: number;
+  coverageLabel: string;
+  coverage: Polygon | MultiPolygon | null;
+  examples: Example[];
+  available: boolean | null;
+  built_at?: string | null;
 }

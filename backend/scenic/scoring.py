@@ -115,7 +115,7 @@ def parallel_exposure(line, road):
     return alignment * max(0, 1 - line.distance(road) / RADII["traffic"]) if alignment >= 0.7 else 0.0
 
 
-def score_edge(tags, geometry, indexes):
+def score_edge(tags, geometry, indexes, to_wgs=TO_WGS):
     highway = values(tags.get("highway"))
     nearby = {key: indexes[key].nearby(geometry, RADII[key]) for key in ("culture", "green", "square", "archaeology", "traffic")}
     # Distance-weighting gives a smooth edge-to-edge transition around features.
@@ -150,7 +150,7 @@ def score_edge(tags, geometry, indexes):
             if not name or not notable(r, kind):
                 continue
             point = r["geometry"].representative_point()
-            lon, lat = TO_WGS.transform(point.x, point.y)
+            lon, lat = to_wgs.transform(point.x, point.y)
             pois.append({"id": r["id"], "name": name, "type": text(r.get("tourism")) or text(r.get("historic")) or text(r.get("leisure")) or kind,
                          "coordinates": [round(lon, 6), round(lat, 6)],
                          "position": round(geometry.project(point), 2)})

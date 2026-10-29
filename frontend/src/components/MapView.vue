@@ -1,10 +1,20 @@
 <script setup lang="ts">
 import AtlasIcon from './AtlasIcon.vue';
 import { onMounted, onBeforeUnmount, ref, watch } from 'vue';
-import type { Bbox, Coordinates, Endpoint, Place, Points, Route, RouteSelection } from '../types';
+import type {
+  City,
+  Bbox,
+  Coordinates,
+  Endpoint,
+  Place,
+  Points,
+  Route,
+  RouteSelection,
+} from '../types';
 import type { MapSnapshot, WalkingMap } from '../walkingMap';
 
 const props = defineProps<{
+  city?: City;
   points: Points;
   editable: boolean;
   route: Route | null;
@@ -16,7 +26,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   report: [message: string, error?: boolean];
-  dragStart: [];
+  dragStart: [index: Endpoint];
   changeRoute: [];
   place: [id: Place['id'] | null];
 }>();
@@ -28,6 +38,9 @@ const heatmapBusy = ref(false);
 let map: WalkingMap | undefined;
 let disposed = false;
 const snapshot = (): MapSnapshot => ({
+  cityId: props.city?.id ?? 'athens',
+  center: props.city?.center,
+  zoom: props.city?.zoom,
   points: [...props.points],
   editable: props.editable,
   route: props.route,
@@ -42,7 +55,7 @@ onMounted(async () => {
     if (disposed || !container.value) return;
     map = createWalkingMap(container.value, snapshot(), {
       select: props.select,
-      dragStart: () => emit('dragStart'),
+      dragStart: (index) => emit('dragStart', index),
       place: (id) => emit('place', id),
       ready: () => {
         ready.value = true;
@@ -103,7 +116,7 @@ defineExpose({
 <template>
   <section
     class="map-region"
-    aria-label="Interactive walking map of Athens"
+    :aria-label="`Interactive walking map of ${city?.name ?? 'Athens'}`"
     :data-map-ready="ready"
   >
     <div id="map" ref="container"></div>
@@ -122,8 +135,8 @@ defineExpose({
         type="button"
         id="fit-map"
         class="map-button square-button"
-        aria-label="Fit walk or Athens area"
-        title="Fit walk or Athens area"
+        :aria-label="`Fit walk or ${city?.name ?? 'Athens'} area`"
+        :title="`Fit walk or ${city?.name ?? 'Athens'} area`"
         @click="map?.fit()"
       >
         <AtlasIcon name="fit" />

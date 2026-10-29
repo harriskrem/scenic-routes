@@ -1,8 +1,20 @@
 <script setup lang="ts">
 defineProps<{
-  name: 'arrow' | 'swap' | 'search' | 'tree' | 'walk' | 'layers' | 'place' | 'stairs' | 'fit';
+  name:
+    | 'arrow'
+    | 'swap'
+    | 'search'
+    | 'tree'
+    | 'walk'
+    | 'layers'
+    | 'place'
+    | 'stairs'
+    | 'fit'
+    | 'locate';
 }>();
 const paths = {
+  locate:
+    'M10 1h4v3a8 8 0 0 1 6 6h3v4h-3a8 8 0 0 1-6 6v3h-4v-3a8 8 0 0 1-6-6H1v-4h3a8 8 0 0 1 6-6zm2 6a5 5 0 1 0 0 10 5 5 0 0 0 0-10m0 2a3 3 0 1 1 0 6 3 3 0 0 1 0-6',
   arrow: 'M3 10h12l-5-5 3-3 10 10-10 10-3-3 5-5H3z',
   swap: 'M2 7l6-6v4h13v4H8v4zm20 10-6 6v-4H3v-4h13v-4z',
   search:

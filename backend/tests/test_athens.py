@@ -1,10 +1,10 @@
 import pytest
 
 from scenic.api import load_dataset
-from scenic.config import DATA_DIR
+from scenic.cities import read_manifest
 from scenic.validate_athens import EXAMPLES
 
-pytestmark = [pytest.mark.athens, pytest.mark.skipif(not (DATA_DIR / 'manifest.json').exists(), reason='Run the Athens data build first')]
+pytestmark = [pytest.mark.athens, pytest.mark.skipif(read_manifest('athens') is None, reason='Run the Athens data build first')]
 
 
 @pytest.fixture(scope='module')

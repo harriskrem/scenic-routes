@@ -21,6 +21,7 @@ def test_routes_and_validation(tiny_graph):
 
 
 def test_missing_dataset_is_actionable(monkeypatch):
+    monkeypatch.setattr('scenic.datasets.read_manifest', lambda city: None)
     monkeypatch.setattr('scenic.api.load_dataset', lambda: (None, None))
     with TestClient(create_app()) as client:
         assert client.get('/api/health').json()['status'] == 'data_missing'

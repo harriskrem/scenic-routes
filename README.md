@@ -1,10 +1,10 @@
-# Scenic Routes · Athens
+# Scenic Routes · Athens, Luxembourg City, and Amsterdam
 
 A local, mobile-first walking map for visitors who would rather take a pleasant route than simply the shortest one. Choose two places and an extra-distance allowance; compare the shortest and scenic walks, explore nearby places, and inspect the street-scoring heatmap.
 
 ## Run it
 
-On this machine, the virtual environment and Athens dataset have already been built. Build the Vue frontend once (or after frontend changes), then start the app from the project folder:
+The app supports the existing central Athens area and the complete municipalities of Luxembourg City and Amsterdam. Routing datasets are prepared locally before use. If a city is marked unavailable, build its data with the commands below. On this machine, the Python environment is already installed. Build the Vue frontend once (or after frontend changes), then start the app from the project folder:
 
 ```sh
 npm ci
@@ -23,12 +23,12 @@ npm ci
 npm run build
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -r backend/requirements.lock.txt
-PYTHONPATH=backend .venv/bin/python -m scenic.build_graph
+PYTHONPATH=backend .venv/bin/python -m scenic.build_graph --all
 .venv/bin/python -m pytest -q
 PYTHONPATH=backend .venv/bin/python -m uvicorn scenic.api:app --host 127.0.0.1 --port 8000
 ```
 
-The first data build downloads central Athens from OpenStreetMap through Overpass and may take several minutes. If the public server is busy, wait and rerun the build. Completed downloads are reused. The server never downloads the graph at startup; a missing dataset produces an actionable message. Restart the server after rebuilding data.
+The first data build downloads each city’s walking network and mapped surroundings from OpenStreetMap through Overpass and may take several minutes per city. The `--all` command builds cities sequentially; use `--city luxembourg`, `--city amsterdam`, or `--city athens` to prepare one city. Running without either flag retains the original Athens default. If the public server is busy, wait and rerun the build. Completed downloads are reused. The server never downloads the graph at startup; a missing dataset produces an actionable message. Reload the page after preparing a previously missing city. Restart the server to activate a replacement for a city already loaded in memory.
 
 `requirements.txt` contains direct dependencies; `requirements.lock.txt` pins the tested environment. Frontend versions are pinned in `package.json` and `package-lock.json`: Vue **3.5.44**, Vite **8.3.5**, and MapLibre **6.16.0**. MapLibre is bundled locally and loaded after the page mounts; it no longer depends on a CDN script.
 
@@ -62,6 +62,10 @@ The page adapts to phone widths. To open it on a physical phone on your trusted 
 
 ## Use it
 
+- Select **Athens**, **Luxembourg City**, or **Amsterdam** from the header. Switching clears the old walk and street scores while preserving your route preference and distance allowance. Unavailable datasets are labeled explicitly.
+- On the first visit, the browser asks for location access. The app selects a supported city without filling either endpoint. It detects again on later visits when permission remains granted. **Find my city** retries detection; a manual city choice or a walk you start planning takes precedence over a delayed location result.
+- The GPS crosshair beside **From** sets A to your current location and keeps B as entered. The map moves to A; choose your destination and press **Calculate walk**. If your current location is outside the selected city, choose a starting point there or change the city. Editing A, dragging A, resetting, or changing cities cancels a pending GPS result; edits to B are preserved.
+- Location denial, failure, or an unsupported area keeps the remembered city, or Athens. Only the selected city and whether access was requested are stored locally. Precise coordinates are matched against coverage in your browser and are not persisted or sent to a geocoding service. If you explicitly use GPS as A, its coordinates are sent to this app’s routing API when you calculate the walk. Deployed location detection requires HTTPS; localhost works for development. Plain HTTP on a phone over a LAN supports manual city selection.
 - Select A and B on the map, drag either marker, or submit a place search. After calculation, map taps and pin dragging are locked; press **Change route** on the map to edit them while keeping the current endpoints. Focusing a search field chooses which endpoint the next map click sets.
 - The slider allows **1.0×–2.0× the shortest distance**, default **1.3×**. Choose **Scenic** or **Shortest**, then press **Calculate walk**. Endpoint edits, dragging, swaps, examples, and slider changes wait for calculation; previous paths and places clear until you calculate again. The Scenic allowance expands above the map and keeps its value when you switch to Shortest.
 - Vermilion is scenic; dashed grey is shortest. A shared path may cover the grey line. Sometimes the shortest walk is also the best scenic candidate.
@@ -73,16 +77,16 @@ Internet is needed for map tiles, fonts, and uncached place searches. Route calc
 
 ## Where the data comes from
 
-The routing data comes from **OpenStreetMap**, a community-maintained map database. OSMnx downloads two sets of information for the configured central Athens area through the **Overpass API**:
+The routing data comes from **OpenStreetMap**, a community-maintained map database. Normal online builds use OSMnx to download two sets of information for the selected city through the **Overpass API**:
 
 - **The walking network:** streets, pedestrian roads, footpaths, stairs, and the points where they connect.
 - **The surroundings:** parks, museums, galleries, monuments, archaeological sites, squares, and major roads used to estimate traffic exposure.
 
-The data build excludes paths marked as private, prohibited, or requiring admission where those restrictions are mapped. It also removes paths inside mapped restricted areas and keeps the largest connected walking network so isolated courtyard paths do not capture destinations. These filters depend on the completeness of OpenStreetMap; they do not establish whether a gate is open right now.
+The data build excludes paths marked as private, prohibited, or requiring admission where those restrictions are mapped. It also removes paths inside mapped restricted areas. New builds retain disconnected public components so outer neighborhoods are not silently discarded. A route between disconnected components returns a clear error. These filters depend on the completeness of OpenStreetMap; they do not establish whether a gate is open right now.
 
 The initial validated build contained **29,067 junctions and 90,250 directed path segments**. A two-way path can have one segment for each direction, so this is not a count of distinct streets. Counts and routes may change with later OpenStreetMap snapshots.
 
-Raw downloads and the processed network are cached locally. Route calculations reuse that network without contacting Overpass. **OpenFreeMap** supplies the visible basemap, while **Nominatim** finds coordinates for submitted place names; neither calculates the walking routes. No paid APIs or API keys are used.
+Raw downloads and the processed network are cached separately for each city. Luxembourg City and Amsterdam use cached OSM municipal boundaries for endpoint validation and automatic city selection. Downloads cover the boundary’s rectangular envelope to keep public-server queries compact and retain connections through neighboring municipalities. Route calculations reuse prepared data without contacting Overpass. **OpenFreeMap** supplies the visible basemap, while **Nominatim** finds coordinates for submitted place names; neither calculates the walking routes. No paid APIs or API keys are used. Prepared raw caches may also come from [Geofabrik’s regional OpenStreetMap extracts](https://download.geofabrik.de/); a `source.json` beside those raw files records their origin. The local new-city datasets were prepared this way when public query servers were unavailable. The standard build uses Overpass when raw caches are absent.
 
 ### How scenic routes are chosen
 
@@ -129,7 +133,7 @@ flowchart LR
 
 The implementation sequence is data and scores → routing and tests → API and map → real Athens validation. See `DECISIONS.md` for scoring weights, tuning, validation results, and limitations.
 
-The graph is projected to EPSG:32634. Feature queries use Shapely spatial indexes. Routes use positive edge costs `length × (1 − beta × niceness)` across a fixed beta sweep, keep candidates within the cap, then choose the highest length-weighted mean score. Beta zero supplies the shortest path and a fallback at every cap. This is a candidate-search heuristic, not an exact solution to constrained scenic optimization.
+Each build automatically selects an appropriate metric UTM projection. Athens’s legacy graph uses EPSG:32634. Scoring and routing use the selected graph’s projection, including conversion of nearby places back to longitude/latitude. Feature queries use Shapely spatial indexes. Routes use positive edge costs `length × (1 − beta × niceness)` across a fixed beta sweep, keep candidates within the cap, then choose the highest length-weighted mean score. A single directed topology stores the selected parallel edge and cost for every beta, avoiding eleven complete network copies. Routing engines load on demand into a two-city LRU cache, with separate result caches. Beta zero supplies the shortest path and a fallback at every cap. This is a candidate-search heuristic, not an exact solution to constrained scenic optimization.
 
 ## API
 
@@ -137,10 +141,13 @@ Interactive API documentation: **http://127.0.0.1:8000/docs**.
 
 | Endpoint | Result |
 | --- | --- |
-| `GET /api/health` | `status` (`ready` or `data_missing`), `bbox`, dataset timestamp |
+| `GET /api/cities` | Names, map settings, exact coverage geometry, suggested walks, and dataset availability |
+| `GET /api/health?city=amsterdam` | City, `status` (`ready` or `data_missing`), `bbox`, dataset timestamp |
 | `GET /api/route?from=37.9767,23.7206&to=37.9685,23.7286&detour=1.3` | `fastest`, `scenic`, `snapped`, `detour`, `same_route`, `distance_ratio` |
-| `GET /api/niceness.geojson` | Simplified scored streets, gzip when supported |
-| `GET /api/search?q=Acropolis%20Museum` | Up to five bounded Athens search results |
+| `GET /api/niceness.geojson?city=luxembourg` | Simplified scored streets, gzip when supported |
+| `GET /api/search?q=Acropolis%20Museum` | Up to five results inside the selected city’s coverage |
+
+Health, route, search, and heatmap endpoints accept `city=athens`, `city=luxembourg`, or `city=amsterdam`. Omitting it continues to select Athens. Unknown city IDs return **404**; unavailable city datasets return **503** without disabling other cities. Each request chooses its city independently.
 
 Each route contains `geometry` (GeoJSON LineString), `length_m`, `duration_min`, `mean_niceness`, `features`, `streets`, `warnings`, and ordered, deduplicated `pois` (`id`, `name`, `type`, `coordinates`). API input pairs are **latitude,longitude**; GeoJSON and POI coordinates are **longitude,latitude**. Time assumes 4.8 km/h. The compatibility name `fastest` means shortest distance at that constant walking speed.
 
@@ -152,12 +159,12 @@ Set environment variables consistently for the build and server:
 
 | Variable | Default |
 | --- | --- |
-| `SCENIC_BBOX` | `23.68,37.94,23.78,38.01` (west,south,east,north) |
+| `SCENIC_BBOX` | `23.68,37.94,23.78,38.01` (Athens only; west,south,east,north) |
 | `SCENIC_DATA_DIR` | `backend/data` |
 | `SCENIC_OVERPASS_URL` | OSMnx's default Overpass endpoint |
 | `SCENIC_NOMINATIM_URL` | `https://nominatim.openstreetmap.org/search` |
 
-The CRS is appropriate for Athens; a bounding box elsewhere requires revisiting projection and city-specific validation. `backend/data/` is ignored by Git. Raw files are keyed by bounding box; the scored build is keyed by bounding box and scoring/build source. A current second build performs no downloads or scoring. `--rescore` recomputes from raw cache. `--refresh` recreates raw files, while retaining OSMnx's HTTP response cache. For a genuinely new OSM snapshot, archive or remove the relevant raw cache and HTTP cache first, then rebuild. Search results persist in SQLite; remove that cache to refresh place names.
+The shared catalog in `shared/cities.json` defines cities, search countries/languages, initial map settings, municipal lookup queries, and suggested walks. `SCENIC_BBOX` remains an Athens-only override; it does not redefine another city. `backend/data/` is ignored by Git. New artifacts live under `backend/data/<city>/`, with an atomic manifest published after unique graph and heatmap files are complete. The original root Athens manifest and raw cache remain readable. Raw files are keyed by city and coverage; scored builds include the city definition, boundary, projection, and scoring/build source in their fingerprint. A current second build performs no downloads or scoring. `--rescore` recomputes from raw cache. `--refresh` recreates raw files, while retaining OSMnx's HTTP response cache. For a genuinely new OSM snapshot, archive or remove the relevant raw cache and HTTP cache first, then rebuild. Search results persist in SQLite; remove that cache to refresh place names.
 
 ## Verification
 
@@ -166,7 +173,7 @@ npm run lint
 npm test
 npm run build
 .venv/bin/python -m pytest -q
-PYTHONPATH=backend .venv/bin/python -m scenic.validate_athens
+PYTHONPATH=backend .venv/bin/python -m scenic.validate_city --all
 ```
 
 Biome 2.6.3 checks frontend TypeScript, Vue components, HTML, CSS, build scripts, and configuration. `npm run lint` runs Biome (failing on warnings as well as errors) followed by a Prettier formatting check. `npm run lint:fix` applies safe Biome fixes and then formats with Prettier. `npm run format` formats frontend code, build scripts, and configuration; `npm run format:check` only checks. `.prettierrc.json` is the formatting source of truth (2 spaces, single quotes, semicolons, and a 100-column target). Biome’s formatter stays disabled. VS Code/Cursor workspace settings select the Prettier extension for frontend formatting on save; the extension must be installed in the editor. Vue template support is experimental, so `vue-tsc` remains part of the build. Local CSS suppressions document intentional hidden/reduced-motion rules and MapLibre styling overrides.
@@ -181,9 +188,9 @@ npm run test:e2e
 PLAYWRIGHT_CHANNEL=chrome npm run test:e2e
 ```
 
-Use `TEST_BASE_URL` for a different server address. Browser checks cover JavaScript-disabled content, hydration, all five example walks, mobile map clicks and dragging, keyboard search, route controls, heatmap, warnings, places, and error recovery. Search UI tests use controlled responses rather than repeatedly querying Nominatim. The Python suite tests the real search adapter's caching and rate limiter. Browser verification screenshots are saved under `/tmp/scenic-routes-*.png`; existing documentation images remain unchanged.
+Use `TEST_BASE_URL` for a different server address. Browser checks cover JavaScript-disabled content, hydration, all five Athens example walks, automatic city selection, remembered-city fallback, city switching, mobile map clicks and dragging, keyboard search, route controls, heatmap, warnings, places, and error recovery. Search UI tests use controlled responses rather than repeatedly querying Nominatim. The Python suite tests the real search adapter's caching and rate limiter. Browser verification screenshots are saved under `/tmp/scenic-routes-*.png`; existing documentation images remain unchanged.
 
-Backend tests cover scenic limits, parallel-edge selection, score bounds, public-access filtering, traffic alignment, POI deduplication, GraphML round-trips, API errors, and search caching/rate limiting. Five real-data tests run when a dataset is present and skip otherwise. The validation command records timings, street names, places, warnings, and geometries in `backend/data/validation.json` and `validation.geojson` for inspection.
+Backend tests cover scenic limits, parallel-edge selection, score bounds, public-access filtering, traffic alignment, POI deduplication, GraphML round-trips, API errors, and search caching/rate limiting. Five real-data tests run when a dataset is present and skip otherwise. Real-data checks also cover the new cities when their datasets are available, including outer neighborhoods and Weesp. `scenic.validate_city --city amsterdam` (or `--all`) records loading time, process peak memory, route timings, street names, places, warnings, endpoint gaps, and geometries under `backend/data/<city>/validation.json` and `validation.geojson`. The original `scenic.validate_athens` command remains supported. On this machine, the validated Amsterdam municipality dataset has 103,976 junctions and 273,518 directed segments. A cold router load took about 14 seconds and peaked around 3.4 GB of process memory; the sampled walks then calculated in 3–27 ms. First calculations after loading or cache eviction therefore take longer than subsequent calculations.
 
 ## Data and service etiquette
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import AtlasIcon from './components/AtlasIcon.vue';
 import PlannerControls from './components/PlannerControls.vue';
 import CalculateWalk from './components/CalculateWalk.vue';
@@ -7,10 +7,20 @@ import MapView from './components/MapView.vue';
 import EndpointSearch from './components/EndpointSearch.vue';
 import RouteResults from './components/RouteResults.vue';
 import { usePlanner } from './usePlanner';
-import { examples } from './examples';
 import type { Endpoint, Place, SearchPlace } from './types';
 
 const {
+  cities,
+  cityId,
+  city,
+  examples,
+  locationBusy,
+  startLocationBusy,
+  locationMessage,
+  setCity,
+  locate,
+  locateStart,
+  startDrag,
   points,
   labels,
   active,
@@ -27,7 +37,6 @@ const {
   hint,
   report,
   clearSearch,
-  invalidateRoute,
   setPoint,
   edit,
   search,
@@ -39,13 +48,27 @@ const {
   chooseExample,
   loadHealth,
 } = usePlanner();
+const orderedExamples = computed(() =>
+  cityId.value === 'athens'
+    ? [
+        examples.value[0],
+        examples.value[1],
+        examples.value[3],
+        examples.value[2],
+        examples.value[4],
+      ]
+    : examples.value,
+);
 const mapView = ref<InstanceType<typeof MapView>>();
 const panelContent = ref<HTMLElement>();
 const selectedPlace = ref<Place['id'] | null>(null);
 watch(
   route,
   (next) => {
-    if (!next) return;
+    if (!next) {
+      selectedPlace.value = null;
+      return;
+    }
     panelContent.value?.scrollTo({ top: 0 });
     if (window.matchMedia('(max-width: 959px)').matches && window.scrollY > 180) {
       mapView.value?.reveal();
@@ -54,12 +77,24 @@ watch(
   { flush: 'post' },
 );
 onMounted(loadHealth);
+watch(city, (value) => {
+  if (typeof document === 'undefined') return;
+  const title = `Scenic Walking Routes in ${value.name} | Scenic Routes`;
+  const description = `Find the nicer way through ${value.name}. Compare scenic and shortest walks through quiet streets, greenery, and cultural places.`;
+  document.title = title;
+  document.querySelector('meta[name="description"]')?.setAttribute('content', description);
+  document.querySelector('meta[property="og:title"]')?.setAttribute('content', title);
+  document.querySelector('meta[property="og:description"]')?.setAttribute('content', description);
+});
 function inspectPlace(place: Place) {
   if (window.matchMedia('(max-width: 959px)').matches) mapView.value?.reveal();
   mapView.value?.showPlace(place);
 }
 function choosePlace(index: Endpoint, place: SearchPlace) {
   if (setPoint(index, place.coordinates, place.name)) mapView.value?.flyTo(place.coordinates);
+}
+function useStartingLocation() {
+  locateStart((point) => mapView.value?.flyTo(point));
 }
 </script>
 
@@ -70,20 +105,43 @@ function choosePlace(index: Endpoint, place: SearchPlace) {
         ><span class="brand-mark"><AtlasIcon name="arrow" /></span>
         <h1>Scenic Routes</h1></a
       >
-      <p class="brand-city">ATHENS<br />ON FOOT</p>
-      <span class="coverage">Central Athens <span aria-hidden="true">↗</span></span>
+      <div class="city-controls">
+        <label class="city-label" for="city-select"
+          >City
+          <select
+            id="city-select"
+            :value="cityId"
+            @change="setCity(($event.target as HTMLSelectElement).value)"
+          >
+            <option v-for="item in cities" :key="item.id" :value="item.id">
+              {{ item.name }}{{ item.available === false ? ' (data unavailable)' : '' }}
+            </option>
+          </select>
+        </label>
+        <button
+          type="button"
+          class="location-button"
+          :disabled="locationBusy"
+          @click="locate(false)"
+        >
+          <AtlasIcon name="locate" /><span>{{ locationBusy ? 'Locating…' : 'Find my city' }}</span>
+        </button>
+        <p class="location-status" role="status">{{ locationMessage || city.coverageLabel }}</p>
+      </div>
     </header>
     <section class="itinerary" aria-label="Start and destination">
       <div class="endpoint-cell">
         <EndpointSearch
           :index="0"
           :value="labels[0]"
+          :location-busy="startLocationBusy"
           v-bind="searches[0]"
           @edit="edit(0, $event)"
           @focus="active = 0"
           @dismiss="clearSearch(0)"
           @search="search(0)"
           @select="choosePlace(0, $event)"
+          @locate="useStartingLocation"
         />
       </div>
       <button
@@ -120,6 +178,8 @@ function choosePlace(index: Endpoint, place: SearchPlace) {
       @detour="setDetour"
     />
     <MapView
+      :key="cityId"
+      :city="city"
       ref="mapView"
       :points="points"
       :editable="!route && !busy"
@@ -130,7 +190,7 @@ function choosePlace(index: Endpoint, place: SearchPlace) {
       :hint="hint"
       :select="setPoint"
       @report="report"
-      @drag-start="invalidateRoute"
+      @drag-start="startDrag"
       @change-route="changeRoute"
       @place="selectedPlace = $event"
     />
@@ -170,72 +230,47 @@ function choosePlace(index: Endpoint, place: SearchPlace) {
             <AtlasIcon name="walk" />
           </div>
           <button
+            v-for="(example, index) in orderedExamples.slice(0, 3)"
+            :key="example.title"
             type="button"
             class="suggestion"
-            data-example="0"
-            @click="chooseExample(examples[0])"
+            :disabled="!city.available"
+            :data-example="examples.indexOf(example)"
+            @click="chooseExample(example)"
           >
-            <span class="suggestion-number">01</span
-            ><span
-              ><strong>Around the ancient city</strong
-              ><small>Thiseio → Acropolis Museum</small></span
-            ><AtlasIcon name="arrow" />
+            <span class="suggestion-number">{{ String(index + 1).padStart(2, '0') }}</span>
+            <span
+              ><strong>{{ example.title }}</strong
+              ><small>{{ example.names.join(' → ') }}</small></span
+            >
+            <AtlasIcon name="arrow" />
           </button>
-          <button
-            type="button"
-            class="suggestion"
-            data-example="1"
-            @click="chooseExample(examples[1])"
-          >
-            <span class="suggestion-number">02</span
-            ><span
-              ><strong>A green pause in the city</strong
-              ><small>Syntagma → Panathenaic Stadium</small></span
-            ><AtlasIcon name="arrow" />
-          </button>
-          <button
-            type="button"
-            class="suggestion"
-            data-example="3"
-            @click="chooseExample(examples[3])"
-          >
-            <span class="suggestion-number">03</span
-            ><span
-              ><strong>From the square to the city’s west</strong
-              ><small>Syntagma → Gazi / Technopolis</small></span
-            ><AtlasIcon name="arrow" />
-          </button>
-          <details class="extra-walks">
-            <summary>Two more city walks</summary>
+          <details v-if="examples.length > 3" class="extra-walks">
+            <summary>
+              {{ examples.length - 3 === 2 ? 'Two' : examples.length - 3 }} more city walks
+            </summary>
             <button
+              v-for="(example, index) in orderedExamples.slice(3)"
+              :key="example.title"
               type="button"
               class="suggestion"
-              data-example="2"
-              @click="chooseExample(examples[2])"
+              :disabled="!city.available"
+              :data-example="examples.indexOf(example)"
+              @click="chooseExample(example)"
             >
-              <span class="suggestion-number">04</span
-              ><span
-                ><strong>Into the old city</strong><small>Omonia → Acropolis Museum</small></span
-              ><AtlasIcon name="arrow" />
-            </button>
-            <button
-              type="button"
-              class="suggestion"
-              data-example="4"
-              @click="chooseExample(examples[4])"
-            >
-              <span class="suggestion-number">05</span
-              ><span
-                ><strong>Down to the old market</strong
-                ><small>Kolonaki Square → Monastiraki</small></span
-              ><AtlasIcon name="arrow" />
+              <span class="suggestion-number">{{ String(index + 4).padStart(2, '0') }}</span>
+              <span
+                ><strong>{{ example.title }}</strong
+                ><small>{{ example.names.join(' → ') }}</small></span
+              >
+              <AtlasIcon name="arrow" />
             </button>
           </details>
         </section>
 
         <footer class="panel-footer">
-          <span class="footer-city">ATHENS / ΑΘΗΝΑ</span>
-          <p>Central Athens · Public paths · Stairs possible</p>
+          <span class="footer-city">{{ city.name.toUpperCase() }} / {{ city.localName }}</span>
+          <p>{{ city.coverageLabel }} · Public paths · Stairs possible</p>
           <details>
             <summary>About this map</summary>
             <p>

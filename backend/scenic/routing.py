@@ -10,8 +10,9 @@ from scipy.spatial import cKDTree
 from shapely import transform
 from shapely.geometry import LineString
 
-from .config import CRS, MAX_SNAP_METRES, WALK_METRES_PER_MINUTE, inside_bbox
-from .scoring import TO_WGS, text
+from .config import CRS, MAX_SNAP_METRES, WALK_METRES_PER_MINUTE
+from .cities import city_config, contains, coverage_geometry
+from .scoring import text
 
 BETAS = (0.0, 0.1, 0.2, 0.3, 0.5, 0.65, 0.75, 0.82, 0.88, 0.92, 0.95)
 TO_METRIC = Transformer.from_crs(4326, CRS, always_xy=True)
@@ -27,30 +28,36 @@ def decoded(value):
 
 
 class Router:
-    def __init__(self, graph):
+    def __init__(self, graph, city_id="athens", coverage=None):
         self.graph = graph
+        self.city = city_config(city_id)
+        self.coverage = coverage if coverage is not None else coverage_geometry(city_id)
+        self.to_metric = Transformer.from_crs(4326, graph.graph["crs"], always_xy=True)
+        self.to_wgs = Transformer.from_crs(graph.graph["crs"], 4326, always_xy=True)
         self.nodes = list(graph.nodes)
         self.tree = cKDTree([(graph.nodes[n]["x"], graph.nodes[n]["y"]) for n in self.nodes])
-        # A simple DiGraph per beta records which parallel edge supplied its cost.
-        self.candidates = []
-        for beta in BETAS:
-            candidate = nx.DiGraph()
-            candidate.add_nodes_from(self.nodes)
-            for u, v, key, data in graph.edges(keys=True, data=True):
-                cost = float(data["length"]) * (1 - beta * float(data["niceness"]))
-                if not candidate.has_edge(u, v) or cost < candidate[u][v]["weight"]:
-                    candidate.add_edge(u, v, weight=cost, key=key)
-            self.candidates.append(candidate)
+        # One topology, with the exact parallel edge and cost for each beta.
+        self.network = nx.DiGraph()
+        self.network.add_nodes_from(self.nodes)
+        for u, neighbors in graph.adj.items():
+            for v, edges in neighbors.items():
+                selected = [min(edges, key=lambda k: float(edges[k]["length"]) *
+                                (1 - beta * float(edges[k]["niceness"]))) for beta in BETAS]
+                costs = tuple(float(edges[key]["length"]) * (1 - beta * float(edges[key]["niceness"]))
+                              for beta, key in zip(BETAS, selected))
+                self.network.add_edge(u, v, costs=costs, keys=tuple(selected))
+        # An instance-owned cache can be released when the city is evicted.
+        self.paths = lru_cache(maxsize=512)(self._paths)
 
     def snap(self, latitude, longitude):
-        if not math.isfinite(latitude) or not math.isfinite(longitude) or not inside_bbox(latitude, longitude):
-            raise RouteError("Choose both places inside the central Athens coverage area.")
-        x, y = TO_METRIC.transform(longitude, latitude)
+        if not math.isfinite(latitude) or not math.isfinite(longitude) or not contains(self.coverage, latitude, longitude):
+            raise RouteError(f"Choose both places inside the {self.city['coverageLabel']} coverage area.")
+        x, y = self.to_metric.transform(longitude, latitude)
         distance, index = self.tree.query([x, y])
         if distance > MAX_SNAP_METRES:
             raise RouteError("That point is too far from a mapped public walking path. Move it closer to a street.")
         node = self.nodes[int(index)]
-        lon, lat = TO_WGS.transform(self.graph.nodes[node]["x"], self.graph.nodes[node]["y"])
+        lon, lat = self.to_wgs.transform(self.graph.nodes[node]["x"], self.graph.nodes[node]["y"])
         return node, {"coordinates": [lon, lat], "distance_m": round(float(distance), 1)}
 
     def route(self, start, end, detour):
@@ -66,17 +73,17 @@ class Router:
                 "same_route": fastest["geometry"] == scenic["geometry"],
                 "distance_ratio": scenic["length_m"] / fastest["length_m"]}
 
-    @lru_cache(maxsize=512)
-    def paths(self, source, target, detour):
+    def _paths(self, source, target, detour):
         options = []
         signatures = set()
         shortest_length = None
-        for candidate in self.candidates:
+        for index, _ in enumerate(BETAS):
             try:
-                nodes = nx.bidirectional_dijkstra(candidate, source, target, weight="weight")[1]
+                nodes = nx.bidirectional_dijkstra(self.network, source, target,
+                    weight=lambda u, v, data: data["costs"][index])[1]
             except nx.NetworkXNoPath as exc:
                 raise RouteError("No connected public walking route was found between these points.") from exc
-            edges = [(u, v, candidate[u][v]["key"]) for u, v in zip(nodes, nodes[1:])]
+            edges = [(u, v, self.network[u][v]["keys"][index]) for u, v in zip(nodes, nodes[1:])]
             signature = tuple(edges)
             if signature in signatures:
                 continue
@@ -100,7 +107,7 @@ class Router:
             data = self.graph[u][v][key]
             metres = data["length"]
             line = data.get("geometry") or LineString([(self.graph.nodes[u]["x"], self.graph.nodes[u]["y"]), (self.graph.nodes[v]["x"], self.graph.nodes[v]["y"])])
-            points = list(transform(line, TO_WGS.transform, interleaved=False).coords)
+            points = list(transform(line, self.to_wgs.transform, interleaved=False).coords)
             coordinates.extend(points if not coordinates else points[1:])
             length += metres
             nice += metres * data["niceness"]

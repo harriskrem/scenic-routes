@@ -14,7 +14,6 @@ playwright-report/
 .env.local
 .env.*.local
 
-# Local planning notes stay outside version control.
-[Hh][Aa][Nn][Dd][Oo][Ff][Ff].[Mm][Dd]
-[Dd][Ee][Cc][Ii][Ss][Ii][Oo][Nn][Ss].[Mm][Dd]
-[Cc][Oo][Nn][Tt][Ee][Xx][Tt].[Mm][Dd]
+# Keep Markdown notes local; README files remain versioned.
+*.[Mm][Dd]
+![Rr][Ee][Aa][Dd][Mm][Ee].[Mm][Dd]

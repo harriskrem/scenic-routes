@@ -106,7 +106,13 @@ for (const [width, height] of [
     await page.route('**/api/search?*', (route) =>
       route.fulfill({
         json: {
-          results: [{ name: 'Acropolis Museum', label: 'Athens', coordinates: [23.7286, 37.9685] }],
+          results: [
+            {
+              name: 'Acropolis Museum',
+              label: 'Acropolis Museum, Athens',
+              coordinates: [23.7286, 37.9685],
+            },
+          ],
         },
       }),
     );
@@ -130,7 +136,7 @@ for (const [width, height] of [
       await expect(page.locator('#to-input')).toHaveValue('');
       await chooseDestination();
     }
-    await expect(page.locator('#to-input')).toHaveValue('Acropolis Museum');
+    await expect(page.locator('#to-input')).toHaveValue('Acropolis Museum, Athens');
     expect(routeRequests).toHaveLength(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       width,
@@ -142,6 +148,6 @@ for (const [width, height] of [
     await expect(page.locator('#route-results')).toBeVisible();
     expect(new URL(routeRequests[0]).searchParams.get('from')).toBe('37.9767,23.7206');
     expect(new URL(routeRequests[0]).searchParams.get('to')).toBe('37.9685,23.7286');
-    await expect(page.locator('#to-input')).toHaveValue('Acropolis Museum');
+    await expect(page.locator('#to-input')).toHaveValue('Acropolis Museum, Athens');
   });
 }

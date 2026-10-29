@@ -44,9 +44,15 @@ export function usePlanner() {
   );
   const status = reactive({ message: 'Choose two places, or try a walk below.', error: false });
   const searches = reactive([
-    { results: [] as SearchPlace[], visible: false, busy: false },
-    { results: [] as SearchPlace[], visible: false, busy: false },
+    { results: [] as SearchPlace[], visible: false, busy: false, message: '', error: false },
+    { results: [] as SearchPlace[], visible: false, busy: false, message: '', error: false },
   ]);
+  const addresses = reactive([
+    { busy: false, message: '' },
+    { busy: false, message: '' },
+  ]);
+  const addressVersions = [0, 0];
+  const addressControllers: (AbortController | undefined)[] = [];
   let disposed = false;
   let routeVersion = 0;
   let routeController: AbortController | undefined;
@@ -68,7 +74,18 @@ export function usePlanner() {
   function clearSearch(index: Endpoint) {
     searchVersions[index]++;
     searchControllers[index]?.abort();
-    Object.assign(searches[index], { results: [], visible: false, busy: false });
+    Object.assign(searches[index], {
+      results: [],
+      visible: false,
+      busy: false,
+      message: '',
+      error: false,
+    });
+  }
+  function cancelAddress(index: Endpoint) {
+    addressVersions[index]++;
+    addressControllers[index]?.abort();
+    Object.assign(addresses[index], { busy: false, message: '' });
   }
   function invalidateRoute() {
     interactionVersion++;
@@ -85,6 +102,7 @@ export function usePlanner() {
     if (wasLocating) report('Location request cancelled. Your points are unchanged.');
   }
   function startDrag(index: Endpoint) {
+    cancelAddress(index);
     if (index === 0) cancelStartLocation();
     invalidateRoute();
   }
@@ -100,6 +118,7 @@ export function usePlanner() {
     }
     invalidateRoute();
     clearSearch(index);
+    cancelAddress(index);
     points.value[index] = coordinates;
     labels.value[index] = label;
     active.value = points.value[1 - index] ? index : ((1 - index) as Endpoint);
@@ -110,10 +129,47 @@ export function usePlanner() {
     );
     return true;
   }
+  function selectMapPoint(index: Endpoint, coordinates: Coordinates) {
+    const label = `${coordinates[1].toFixed(5)}, ${coordinates[0].toFixed(5)}`;
+    if (!setPoint(index, coordinates, label)) return false;
+    void resolveAddress(index, coordinates);
+    return true;
+  }
+  async function resolveAddress(index: Endpoint, coordinates: Coordinates) {
+    const version = addressVersions[index];
+    const controller = new AbortController();
+    addressControllers[index] = controller;
+    const current = () => !disposed && version === addressVersions[index];
+    addresses[index].busy = true;
+    addresses[index].message = 'Finding the nearest address…';
+    const params = new URLSearchParams({
+      city: cityId.value,
+      lat: String(coordinates[1]),
+      lon: String(coordinates[0]),
+    });
+    try {
+      const data = await json<{ result: SearchPlace | null }>(
+        `/api/reverse?${params}`,
+        controller.signal,
+      );
+      if (!current()) return;
+      if (data.result) labels.value[index] = data.result.label;
+      addresses[index].message = data.result
+        ? ''
+        : 'No address found. Your map point is ready to use.';
+    } catch {
+      if (current())
+        addresses[index].message = 'Address lookup is unavailable. Your map point is ready to use.';
+    } finally {
+      if (current()) addresses[index].busy = false;
+    }
+  }
   function edit(index: Endpoint, value: string) {
+    cancelAddress(index);
     if (index === 0) cancelStartLocation();
     labels.value[index] = value;
     clearSearch(index);
+    searches[index].message = 'Type a place or address, then press Enter';
     invalidateRoute();
     points.value[index] = null;
     active.value = index;
@@ -121,15 +177,20 @@ export function usePlanner() {
   }
   async function search(index: Endpoint) {
     const query = labels.value[index].trim();
-    if (query.length < 3) {
-      report('Enter at least three characters to search.', true);
+    if (disposed || searches[index].busy) return;
+    if (query.length < 3 || query.length > 120) {
+      searches[index].message = 'Enter between 3 and 120 characters to search.';
+      searches[index].error = true;
+      report(searches[index].message, true);
       return;
     }
+    cancelAddress(index);
     clearSearch(index);
     const version = searchVersions[index];
     const controller = new AbortController();
     searchControllers[index] = controller;
     searches[index].busy = true;
+    searches[index].message = `Searching ${city.value.name}…`;
     report(`Looking for that place in ${city.value.name}…`);
     try {
       const data = await json<{ results: SearchPlace[] }>(
@@ -138,20 +199,23 @@ export function usePlanner() {
       );
       if (disposed || version !== searchVersions[index]) return;
       Object.assign(searches[index], { results: data.results, visible: true });
+      searches[index].message = data.results.length
+        ? 'Use ↑ and ↓ to choose a result, then press Enter.'
+        : 'No places found in this area. Try another name or select the map.';
       report(
         data.results.length
           ? 'Choose a matching place below the search field.'
           : 'Try another name, or select a point on the map.',
       );
     } catch (error) {
-      if (!controller.signal.aborted && version === searchVersions[index])
-        report(
-          errorMessage(
-            error,
-            'Place search is unavailable. Try again later or select a point on the map.',
-          ),
-          true,
+      if (!controller.signal.aborted && version === searchVersions[index]) {
+        searches[index].error = true;
+        searches[index].message = errorMessage(
+          error,
+          'Place search is unavailable. Try again later or select a point on the map.',
         );
+        report(searches[index].message, true);
+      }
     } finally {
       if (!disposed && version === searchVersions[index]) searches[index].busy = false;
     }
@@ -207,6 +271,8 @@ export function usePlanner() {
     active.value = 0;
     clearSearch(0);
     clearSearch(1);
+    cancelAddress(0);
+    cancelAddress(1);
     report('Choose two places, or try a walk below.');
   }
   function swap() {
@@ -323,6 +389,7 @@ export function usePlanner() {
     locationBusy.value = false;
     locationMessage.value = '';
     clearSearch(0);
+    cancelAddress(0);
     if (!navigator.geolocation || !window.isSecureContext) {
       report(
         'Current location is unavailable here. Choose your starting point on the map or search for it.',
@@ -421,6 +488,8 @@ export function usePlanner() {
     invalidateRoute();
     clearSearch(0);
     clearSearch(1);
+    cancelAddress(0);
+    cancelAddress(1);
     healthController.abort();
   });
   return {
@@ -448,12 +517,14 @@ export function usePlanner() {
     busy,
     status,
     searches,
+    addresses,
     percent,
     hint,
     report,
     clearSearch,
     invalidateRoute,
     setPoint,
+    selectMapPoint,
     edit,
     search,
     findRoute,

@@ -34,11 +34,13 @@ const {
   busy,
   status,
   searches,
+  addresses,
   percent,
   hint,
   report,
   clearSearch,
   setPoint,
+  selectMapPoint,
   edit,
   search,
   findRoute,
@@ -92,7 +94,8 @@ function inspectPlace(place: Place) {
   mapView.value?.showPlace(place);
 }
 function choosePlace(index: Endpoint, place: SearchPlace) {
-  if (setPoint(index, place.coordinates, place.name)) mapView.value?.flyTo(place.coordinates);
+  if (setPoint(index, place.coordinates, place.label || place.name))
+    mapView.value?.flyTo(place.coordinates);
 }
 function useStartingLocation() {
   locateStart((point) => mapView.value?.flyTo(point));
@@ -136,6 +139,8 @@ function useStartingLocation() {
           :index="0"
           :value="labels[0]"
           :location-busy="startLocationBusy"
+          :address-busy="addresses[0].busy"
+          :address-message="addresses[0].message"
           v-bind="searches[0]"
           @edit="edit(0, $event)"
           @focus="active = 0"
@@ -159,6 +164,8 @@ function useStartingLocation() {
         <EndpointSearch
           :index="1"
           :value="labels[1]"
+          :address-busy="addresses[1].busy"
+          :address-message="addresses[1].message"
           v-bind="searches[1]"
           @edit="edit(1, $event)"
           @focus="active = 1"
@@ -190,7 +197,7 @@ function useStartingLocation() {
       :bbox="bbox"
       :active="active"
       :hint="hint"
-      :select="setPoint"
+      :select="selectMapPoint"
       @report="report"
       @drag-start="startDrag"
       @change-route="changeRoute"

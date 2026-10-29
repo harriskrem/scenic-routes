@@ -8,13 +8,24 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 from .config import ROOT
-from .cities import CITIES, artifact_file, city_config, coverage_geometry
+from .cities import CITIES, artifact_file, city_config, coverage_geometry, contains
 from .datasets import DatasetStore, load_dataset
 from shapely.geometry import mapping
 from .geocoding import Geocoder
 from .routing import RouteError
+
+
+class AddressResult(BaseModel):
+    name: str
+    label: str
+    coordinates: tuple[float, float]
+
+
+class ReverseResponse(BaseModel):
+    result: AddressResult | None
 
 
 def create_app(router=None, manifest=None, store=None):
@@ -104,6 +115,21 @@ def create_app(router=None, manifest=None, store=None):
             raise HTTPException(422, str(exc)) from exc
         except (httpx.HTTPError, KeyError, TypeError) as exc:
             raise HTTPException(502, "Place search is unavailable. Try again later or select a point on the map.") from exc
+
+    @app.get("/api/reverse", response_model=ReverseResponse)
+    def reverse(request: Request, lat: float = Query(ge=-90, le=90, allow_inf_nan=False),
+                lon: float = Query(ge=-180, le=180, allow_inf_nan=False), city: str = "athens"):
+        definition = selected(city)
+        if not request.app.state.datasets.available(city):
+            raise HTTPException(503, f"The {definition['name']} walking data is not ready. Build the dataset, then retry.")
+        meta = request.app.state.datasets.metadata(city)
+        coverage = coverage_geometry(city, meta)
+        if coverage is None or not contains(coverage, lat, lon):
+            raise HTTPException(422, "Choose a point inside the selected city coverage.")
+        try:
+            return {"result": request.app.state.geocoder.reverse(lat, lon, city, meta)}
+        except (httpx.HTTPError, KeyError, TypeError, AttributeError, ValueError) as exc:
+            raise HTTPException(502, "Address lookup is unavailable. Your selected point is still ready to use.") from exc
 
     frontend = ROOT / "dist"
     if (frontend / "index.html").is_file():

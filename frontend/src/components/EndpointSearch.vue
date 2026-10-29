@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AtlasIcon from './AtlasIcon.vue';
+import { nextTick, ref, watch } from 'vue';
 import type { Endpoint, SearchPlace } from '../types';
 const props = defineProps<{
   index: Endpoint;
@@ -8,6 +9,10 @@ const props = defineProps<{
   visible: boolean;
   busy: boolean;
   locationBusy?: boolean;
+  addressBusy?: boolean;
+  addressMessage?: string;
+  message?: string;
+  error?: boolean;
 }>();
 const emit = defineEmits<{
   edit: [value: string];
@@ -18,6 +23,47 @@ const emit = defineEmits<{
   locate: [];
 }>();
 const name = props.index === 0 ? 'from' : 'to';
+const highlighted = ref(-1);
+watch(
+  () => [props.value, props.results, props.visible],
+  () => {
+    highlighted.value = -1;
+  },
+);
+function choose(place: SearchPlace) {
+  highlighted.value = -1;
+  emit('select', place);
+}
+async function onKeydown(event: KeyboardEvent) {
+  if (event.isComposing) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    highlighted.value = -1;
+    emit('dismiss');
+  } else if (event.key === 'Enter') {
+    event.preventDefault();
+    const place = props.visible ? props.results[highlighted.value] : undefined;
+    if (place) choose(place);
+    else if (!props.busy) emit('search');
+  } else if (
+    props.visible &&
+    props.results.length &&
+    ['ArrowDown', 'ArrowUp'].includes(event.key)
+  ) {
+    event.preventDefault();
+    const count = props.results.length;
+    highlighted.value =
+      highlighted.value < 0
+        ? event.key === 'ArrowDown'
+          ? 0
+          : count - 1
+        : (highlighted.value + (event.key === 'ArrowDown' ? 1 : -1) + count) % count;
+    await nextTick();
+    document
+      .getElementById(`${name}-option-${highlighted.value}`)
+      ?.scrollIntoView?.({ block: 'nearest' });
+  }
+}
 </script>
 <template>
   <form
@@ -36,14 +82,23 @@ const name = props.index === 0 ? 'from' : 'to';
       <input
         :id="`${name}-input`"
         type="search"
+        role="combobox"
+        aria-autocomplete="list"
+        aria-haspopup="listbox"
+        :aria-expanded="visible && results.length > 0"
+        :aria-activedescendant="
+          visible && highlighted >= 0 ? `${name}-option-${highlighted}` : undefined
+        "
+        :aria-describedby="`${name}-feedback`"
+        :aria-busy="busy || addressBusy || undefined"
+        :aria-invalid="error || undefined"
         :value="value"
+        :title="value"
         :placeholder="index === 0 ? 'Place or point on the map' : 'Your destination'"
-        minlength="3"
-        maxlength="120"
         :aria-controls="`${name}-results`"
         @input="emit('edit', ($event.target as HTMLInputElement).value)"
         @focus="emit('focus')"
-        @keydown.esc.prevent="emit('dismiss')"
+        @keydown="onKeydown"
       />
     </div>
     <div class="endpoint-actions">
@@ -70,20 +125,39 @@ const name = props.index === 0 ? 'from' : 'to';
       </button>
     </div>
   </form>
-  <ul
+  <p
+    :id="`${name}-feedback`"
+    class="endpoint-feedback"
+    :class="{ error }"
+    role="status"
+    aria-live="polite"
+    :hidden="!message && !addressMessage"
+  >
+    {{ message || addressMessage }}
+  </p>
+  <div
     class="search-results"
     :id="`${name}-results`"
+    role="listbox"
     :aria-label="index === 0 ? 'Starting place results' : 'Destination results'"
-    :hidden="!visible"
+    :hidden="!visible || !results.length"
   >
-    <li v-if="!results.length" class="no-results">
-      No places found in this area. Try another name or select the map.
-    </li>
-    <li v-for="(place, position) in results" :key="`${place.coordinates}-${position}`">
-      <button type="button" @click="emit('select', place)">
+    <div
+      v-for="(place, position) in results"
+      :key="`${place.coordinates}-${position}`"
+      role="presentation"
+    >
+      <button
+        type="button"
+        role="option"
+        :id="`${name}-option-${position}`"
+        :aria-selected="highlighted === position"
+        @focus="highlighted = position"
+        @click="choose(place)"
+      >
         <strong>{{ place.name }}</strong
         ><small>{{ place.label }}</small>
       </button>
-    </li>
-  </ul>
+    </div>
+  </div>
 </template>

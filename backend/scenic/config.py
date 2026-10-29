@@ -15,6 +15,7 @@ WALK_METRES_PER_MINUTE = 80  # 4.8 km/h; excludes stops and slope.
 MAX_SNAP_METRES = 200
 USER_AGENT = "ScenicRoutes/0.2 (local walking-route planner)"
 NOMINATIM_URL = os.getenv("SCENIC_NOMINATIM_URL", "https://nominatim.openstreetmap.org/search")
+NOMINATIM_REVERSE_URL = os.getenv("SCENIC_NOMINATIM_REVERSE_URL", NOMINATIM_URL.rsplit('/', 1)[0] + '/reverse')
 RAW_KEY = hashlib.sha256(json.dumps(BBOX).encode()).hexdigest()[:12]
 
 

@@ -342,6 +342,21 @@ h1 {
   padding: 12px 16px;
   border-bottom: 1px solid var(--line);
 }
+.search-results [aria-selected='true'] {
+  background: var(--paper-deep);
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+.endpoint-feedback {
+  margin: 0;
+  padding: 0 12px 8px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+.endpoint-feedback.error {
+  color: var(--route-deep);
+}
 .search-results strong,
 .search-results small {
   display: block;
@@ -919,7 +934,7 @@ input[type='range'] {
     min-height: 600px;
     padding: 20px;
     grid-template-columns: minmax(0, 1fr) 376px;
-    grid-template-rows: 80px 76px auto minmax(0, 1fr);
+    grid-template-rows: 80px minmax(76px, auto) auto minmax(0, 1fr);
   }
   .brand,
   .itinerary {

@@ -1,6 +1,17 @@
 import { test, expect, type Page } from '@playwright/test';
 
 async function openApp(page: Page) {
+  await page.route('**/api/reverse?*', (route) =>
+    route.fulfill({
+      json: {
+        result: {
+          name: 'Map point',
+          label: 'Selected street, Athens',
+          coordinates: [23.73, 37.975],
+        },
+      },
+    }),
+  );
   await page.goto('/');
   await expect(page.locator('.map-region')).toHaveAttribute('data-map-ready', 'true', {
     timeout: 60_000,
@@ -116,7 +127,7 @@ test('phone layout supports map selection, pin dragging and keyboard search with
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   const canvas = page.locator('#map canvas');
   await canvas.click({ position: { x: 140, y: 180 } });
-  await expect(page.locator('#from-input')).toHaveValue('Point on the map');
+  await expect(page.locator('#from-input')).toHaveValue('Selected street, Athens');
   await canvas.click({ position: { x: 220, y: 220 } });
   await expect(page.locator('#route-results')).toHaveCount(0);
   await page.locator('#find-route').click();
@@ -140,7 +151,13 @@ test('phone layout supports map selection, pin dragging and keyboard search with
     requests++;
     return route.fulfill({
       json: {
-        results: [{ name: 'Acropolis Museum', label: 'Athens', coordinates: [23.7286, 37.9685] }],
+        results: [
+          {
+            name: 'Acropolis Museum',
+            label: 'Acropolis Museum, Athens',
+            coordinates: [23.7286, 37.9685],
+          },
+        ],
       },
     });
   });
@@ -153,8 +170,13 @@ test('phone layout supports map selection, pin dragging and keyboard search with
   await expect(page.locator('#from-results')).toBeHidden();
   await expect(page.locator('#from-input')).toHaveValue('Museum');
   await page.locator('#from-input').press('Enter');
-  await page.locator('#from-results button').click();
-  await expect(page.locator('#from-input')).toHaveValue('Acropolis Museum');
+  await page.locator('#from-input').press('ArrowDown');
+  await expect(page.locator('#from-input')).toHaveAttribute(
+    'aria-activedescendant',
+    'from-option-0',
+  );
+  await page.locator('#from-input').press('Enter');
+  await expect(page.locator('#from-input')).toHaveValue('Acropolis Museum, Athens');
   await expect(page.locator('.map-pin')).toHaveCount(1);
   await page.locator('#from-input').fill('Changed');
   await expect(page.locator('.map-pin')).toHaveCount(0);
@@ -168,7 +190,7 @@ test('search empty/error and route error states recover without breaking the pla
   await page.route('**/api/search?*', (route) => route.fulfill({ json: { results: [] } }));
   await page.locator('#from-input').fill('Unknown place');
   await page.locator('#from-input').press('Enter');
-  await expect(page.locator('.no-results').first()).toBeVisible();
+  await expect(page.locator('#from-feedback')).toContainText('No places found');
   await page.unroute('**/api/search?*');
   await page.route('**/api/search?*', (route) =>
     route.fulfill({ status: 502, json: { detail: 'Place search is unavailable.' } }),
@@ -269,7 +291,7 @@ test('calculated routes survive map taps until Change route is pressed', async (
   await expect(page.locator('#to-input')).toHaveValue(to);
   await expect(page.locator('.map-pin.locked')).toHaveCount(0);
   await page.locator('#map canvas').click({ position: { x: 150, y: 60 } });
-  await expect(page.locator('#from-input')).toHaveValue('Point on the map');
+  await expect(page.locator('#from-input')).toHaveValue('Selected street, Athens');
   await page.locator('#find-route').click();
   await expect(page.locator('#route-results')).toBeVisible();
   await expect(page.locator('.map-pin.locked')).toHaveCount(2);

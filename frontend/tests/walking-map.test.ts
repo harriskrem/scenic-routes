@@ -98,7 +98,11 @@ beforeEach(() => {
   );
 });
 afterEach(() => vi.unstubAllGlobals());
-function setup(points: MapSnapshot['points'] = [null, null]) {
+function setup(
+  points: MapSnapshot['points'] = [null, null],
+  currentLocation: MapSnapshot['currentLocation'] = null,
+  load = true,
+) {
   const events = {
     select: vi.fn(() => true),
     dragStart: vi.fn(),
@@ -112,6 +116,7 @@ function setup(points: MapSnapshot['points'] = [null, null]) {
     container,
     {
       points,
+      currentLocation,
       route: null,
       editable: true,
       selection: 'scenic',
@@ -120,9 +125,67 @@ function setup(points: MapSnapshot['points'] = [null, null]) {
     },
     events,
   );
-  fake.handlers.load();
+  if (load) fake.handlers.load();
   return { instance, events, container };
 }
+
+it('shows an already-known location when the map loads without selecting an endpoint', () => {
+  const point: MapSnapshot['currentLocation'] = [23.73, 37.97];
+  const { instance, events } = setup([null, null], point, false);
+  expect(fake.createdMarkers).toHaveLength(0);
+  fake.handlers.load();
+  expect(fake.createdMarkers).toHaveLength(1);
+  const marker = fake.createdMarkers[0];
+  expect(marker.element.getAttribute('aria-label')).toBe('Your current location');
+  expect(fake.map.flyTo).toHaveBeenCalledWith({ center: point, zoom: 15, duration: 0 });
+  expect(events.select).not.toHaveBeenCalled();
+  instance.destroy();
+  instance.destroy();
+  expect(marker.remove).toHaveBeenCalledTimes(1);
+});
+
+it('updates a location received after load without adding duplicate markers or recentering again', () => {
+  const { instance } = setup();
+  const snapshot: MapSnapshot = {
+    points: [null, null],
+    currentLocation: [23.73, 37.97],
+    route: null,
+    editable: true,
+    selection: 'scenic',
+    active: 0,
+    bbox: [23.68, 37.94, 23.78, 38.01],
+  };
+  instance.update(snapshot);
+  instance.update({ ...snapshot, currentLocation: [23.735, 37.975] });
+  expect(fake.createdMarkers).toHaveLength(1);
+  expect(fake.marker.setLngLat).toHaveBeenLastCalledWith([23.735, 37.975]);
+  expect(fake.map.flyTo).toHaveBeenCalledTimes(1);
+  instance.update({ ...snapshot, currentLocation: null });
+  expect(fake.createdMarkers[0].remove).toHaveBeenCalledTimes(1);
+  instance.destroy();
+});
+
+it.each(['panning', 'planning', 'outside coverage'])(
+  'shows the location without moving the view after %s',
+  (activity) => {
+    const { instance } = setup();
+    if (activity === 'panning') fake.handlers.movestart({ originalEvent: new Event('mousedown') });
+    instance.update({
+      points: activity === 'planning' ? [[23.72, 37.97], null] : [null, null],
+      currentLocation: activity === 'outside coverage' ? [4.895, 52.37] : [23.73, 37.97],
+      route: null,
+      editable: true,
+      selection: 'scenic',
+      active: 0,
+      bbox: [23.68, 37.94, 23.78, 38.01],
+    });
+    expect(
+      fake.createdMarkers.some((marker) => marker.element.title === 'Your current location'),
+    ).toBe(true);
+    expect(fake.map.flyTo).not.toHaveBeenCalled();
+    instance.destroy();
+  },
+);
 
 it('cleans markers, popup, map and observer exactly once and ignores later resize callbacks', () => {
   const { instance } = setup([[23.73, 37.97], null]);

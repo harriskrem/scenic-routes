@@ -114,6 +114,7 @@ describe('location-based city selection', () => {
     location.success(4.895, 52.37);
     expect(p.cityId.value).toBe('amsterdam');
     expect(p.points.value).toEqual([null, null]);
+    expect(p.currentLocation.value).toEqual([4.895, 52.37]);
     expect(p.examples.value).toHaveLength(3);
     expect(localStorage.getItem('scenic-city')).toBe('amsterdam');
     expect(localStorage.length).toBe(2);
@@ -134,6 +135,7 @@ describe('location-based city selection', () => {
     expect(location.query).toHaveBeenCalledWith({ name: 'geolocation' });
     location.success(4.895, 52.37);
     expect(p.cityId.value).toBe('amsterdam');
+    expect(p.currentLocation.value).toEqual([4.895, 52.37]);
   });
 
   it('does not repeatedly prompt after denial and allows an explicit retry', async () => {
@@ -160,6 +162,7 @@ describe('location-based city selection', () => {
     await p.loadHealth();
     location.error(code);
     expect(p.cityId.value).toBe('luxembourg');
+    expect(p.currentLocation.value).toBeNull();
     expect(p.locationBusy.value).toBe(false);
     expect(p.locationMessage.value).toMatch(/denied|find|too long/);
   });
@@ -171,6 +174,7 @@ describe('location-based city selection', () => {
     await p.loadHealth();
     location.success(2.35, 48.86);
     expect(p.cityId.value).toBe('athens');
+    expect(p.currentLocation.value).toEqual([2.35, 48.86]);
     expect(p.locationMessage.value).toContain('No supported area');
     p.cities.value = fixtureCities.map((city) => ({ ...city, available: city.id !== 'amsterdam' }));
     await p.locate();
@@ -201,6 +205,7 @@ describe('location-based city selection', () => {
     scopes[0].stop();
     location.success(4.895, 52.37);
     expect(p.cityId.value).toBe('athens');
+    expect(p.currentLocation.value).toBeNull();
     vi.stubGlobal('isSecureContext', false);
     const other = planner();
     await other.locate();
@@ -229,6 +234,7 @@ describe('current location as the starting point', () => {
     p.edit(1, 'Acropolis Museum');
     p.setPoint(1, [23.7286, 37.9685], 'Acropolis Museum');
     location.success(23.7206, 37.9767);
+    expect(p.currentLocation.value).toEqual([23.7206, 37.9767]);
     expect(p.points.value).toEqual([
       [23.7206, 37.9767],
       [23.7286, 37.9685],

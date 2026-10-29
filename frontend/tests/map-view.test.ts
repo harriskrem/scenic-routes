@@ -48,3 +48,14 @@ it('does not create a map if unmounted before its lazy import resolves', async (
   await flushPromises();
   expect(create).not.toHaveBeenCalled();
 });
+
+it('passes a location received after mounting to the existing map', async () => {
+  const wrapper = mount(MapView, { props: props() });
+  await flushPromises();
+  await wrapper.setProps({ currentLocation: [23.73, 37.97] });
+  expect(create).toHaveBeenCalledTimes(1);
+  expect(instances[0].update).toHaveBeenLastCalledWith(
+    expect.objectContaining({ currentLocation: [23.73, 37.97], points: [null, null] }),
+  );
+  wrapper.unmount();
+});

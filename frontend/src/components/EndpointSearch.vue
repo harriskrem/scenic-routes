@@ -46,27 +46,29 @@ const name = props.index === 0 ? 'from' : 'to';
         @keydown.esc.prevent="emit('dismiss')"
       />
     </div>
-    <button
-      v-if="index === 0"
-      id="from-location"
-      type="button"
-      class="search-button start-location-button"
-      :disabled="locationBusy"
-      :aria-busy="Boolean(locationBusy)"
-      aria-label="Use my current location as starting point"
-      title="Use my current location as starting point"
-      @click="emit('locate')"
-    >
-      <AtlasIcon name="locate" />
-    </button>
-    <button
-      type="submit"
-      class="search-button"
-      :disabled="busy"
-      :aria-label="index === 0 ? 'Search starting place' : 'Search destination'"
-    >
-      <AtlasIcon name="search" />
-    </button>
+    <div class="endpoint-actions">
+      <button
+        v-if="index === 0"
+        id="from-location"
+        type="button"
+        class="search-button start-location-button"
+        :disabled="locationBusy"
+        :aria-busy="Boolean(locationBusy)"
+        aria-label="Use my current location as starting point"
+        title="Use my current location as starting point"
+        @click="emit('locate')"
+      >
+        <span class="start-location-face"><AtlasIcon name="locate" /></span>
+      </button>
+      <button
+        type="submit"
+        class="search-button"
+        :disabled="busy"
+        :aria-label="index === 0 ? 'Search starting place' : 'Search destination'"
+      >
+        <AtlasIcon name="search" />
+      </button>
+    </div>
   </form>
   <ul
     class="search-results"

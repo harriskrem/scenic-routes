@@ -1,1 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><title>Scenic Routes</title><rect width="48" height="48" rx="10" fill="#f6f3e9"/><g fill="none" stroke="#516d3c" stroke-width="2.8"><path d="M10 39V24a14 14 0 0 1 28 0v15M18 39V24a6 6 0 0 1 12 0v15M7 39h34"/><path d="M24 6V2M8 11 5 8M40 11l3-3"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><title>Scenic Routes</title><path fill="#f3dc30" stroke="#202d35" stroke-width="2" d="M1 1h30v30H1z"/><path fill="#202d35" d="M6 14h13l-5-5 3-3 10 10-10 10-3-3 5-5H6z"/></svg>

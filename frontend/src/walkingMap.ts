@@ -10,6 +10,7 @@ export interface MapSnapshot {
   center?: Coordinates;
   zoom?: number;
   points: Points;
+  currentLocation?: Coordinates | null;
   editable: boolean;
   route: Route | null;
   selection: RouteSelection;
@@ -37,6 +38,8 @@ export function createWalkingMap(container: HTMLElement, initial: MapSnapshot, e
   let disposed = false;
   let heatmap = false;
   let popup: Popup | undefined;
+  let locationMarker: Marker | undefined;
+  let canFocusLocation = true;
   const markers: (Marker | undefined)[] = [];
   const placeMarkers: { id: Place['id']; marker: Marker; element: HTMLButtonElement }[] = [];
   const heatmapController = new AbortController();
@@ -52,6 +55,39 @@ export function createWalkingMap(container: HTMLElement, initial: MapSnapshot, e
     attributionControl: {},
   });
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+  map.on('movestart', (event) => {
+    if (event.originalEvent) canFocusLocation = false;
+  });
+  function syncLocation() {
+    if (!ready || disposed) return;
+    const point = snapshot.currentLocation;
+    if (!point) {
+      locationMarker?.remove();
+      locationMarker = undefined;
+      return;
+    }
+    if (!locationMarker) {
+      const element = document.createElement('div');
+      element.className = 'current-location-marker maplibregl-user-location-dot';
+      element.title = 'Your current location';
+      element.setAttribute('role', 'img');
+      element.setAttribute('aria-label', 'Your current location');
+      locationMarker = new maplibregl.Marker({ element }).setLngLat(point).addTo(map);
+    } else locationMarker.setLngLat(point);
+    if (canFocusLocation) {
+      canFocusLocation = false;
+      const [west, south, east, north] = snapshot.bbox;
+      if (
+        !snapshot.route &&
+        !snapshot.points.some(Boolean) &&
+        point[0] >= west &&
+        point[0] <= east &&
+        point[1] >= south &&
+        point[1] <= north
+      )
+        map.flyTo({ center: point, zoom: 15, duration: duration() });
+    }
+  }
   function syncPlaceDetail() {
     if (disposed) return;
     container.classList.toggle('places-zoomed-out', map.getZoom() < PLACE_NUMBER_ZOOM);
@@ -266,6 +302,7 @@ export function createWalkingMap(container: HTMLElement, initial: MapSnapshot, e
     ready = true;
     drawRoute();
     fitView(false);
+    syncLocation();
     events.ready();
     events.failure(false);
   });
@@ -310,6 +347,7 @@ export function createWalkingMap(container: HTMLElement, initial: MapSnapshot, e
       drawRoute();
       if (changedRoute || changedSelection) syncPlaces();
       if (ready && ((changedRoute && next.route) || changedBounds)) fitView();
+      syncLocation();
     },
     fit: fitView,
     flyTo(coordinates: Coordinates) {
@@ -381,6 +419,7 @@ export function createWalkingMap(container: HTMLElement, initial: MapSnapshot, e
         marker?.remove();
       });
       clearPlaces();
+      locationMarker?.remove();
       map.remove();
     },
   };

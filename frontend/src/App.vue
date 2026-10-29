@@ -15,6 +15,7 @@ const {
   city,
   examples,
   locationBusy,
+  currentLocation,
   startLocationBusy,
   locationMessage,
   setCity,
@@ -182,6 +183,7 @@ function useStartingLocation() {
       :city="city"
       ref="mapView"
       :points="points"
+      :current-location="currentLocation"
       :editable="!route && !busy"
       :route="route"
       :selection="selection"

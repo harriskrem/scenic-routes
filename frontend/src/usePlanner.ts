@@ -24,6 +24,7 @@ export function usePlanner() {
   const bbox = computed(() => city.value.bbox);
   const examples = computed(() => city.value.examples);
   const locationBusy = ref(false);
+  const currentLocation = ref<Coordinates | null>(null);
   const startLocationBusy = ref(false);
   const locationMessage = ref('');
   let interactionVersion = 0;
@@ -288,6 +289,7 @@ export function usePlanner() {
           return;
         }
         const point: Coordinates = [position.coords.longitude, position.coords.latitude];
+        currentLocation.value = point;
         const match = cities.value.find(
           (item) => item.available && inCoverage(point, item.coverage),
         );
@@ -350,6 +352,7 @@ export function usePlanner() {
           if (!current()) return;
           startLocationBusy.value = false;
           const point: Coordinates = [position.coords.longitude, position.coords.latitude];
+          currentLocation.value = point;
           if (!inCoverage(point, city.value.coverage)) {
             failed(
               `Your current location is outside ${city.value.coverageLabel}. Choose a starting point here or change the city.`,
@@ -426,6 +429,7 @@ export function usePlanner() {
     city,
     examples,
     locationBusy,
+    currentLocation,
     startLocationBusy,
     locationMessage,
     setCity,

@@ -168,6 +168,8 @@ h1 {
 .city-label select {
   width: 100%;
   min-width: 0;
+  /* iOS native selects can override min-height, so specify the control height too. */
+  height: 44px;
   min-height: 44px;
   padding: 8px;
   border: 1px solid var(--ink);
@@ -271,18 +273,39 @@ h1 {
   color: var(--muted);
   font-weight: 400;
 }
+.endpoint-actions {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
 .search-button {
   display: grid;
   place-items: center;
   flex: 0 0 44px;
+  width: 44px;
   height: 44px;
+  padding: 0;
+  border-radius: 0;
 }
 .search-button .atlas-icon {
   width: 20px;
   height: 20px;
 }
-.start-location-button {
+.start-location-face {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
   border: 1px solid var(--line);
+}
+.start-location-button:hover {
+  background: none;
+}
+.start-location-button:focus-visible .start-location-face,
+.start-location-button[aria-busy='true'] .start-location-face,
+.start-location-button:enabled:is(:hover, :active) .start-location-face {
+  border-color: var(--ink);
+  background: var(--paper-deep);
 }
 .start-location-button[aria-busy='true'] {
   cursor: progress;
@@ -1151,6 +1174,10 @@ input[type='range'] {
   .swap-button .atlas-icon {
     width: 18px;
     height: 18px;
+  }
+  .start-location-face {
+    width: 30px;
+    height: 30px;
   }
   .planner-controls {
     padding: 8px 10px 4px;

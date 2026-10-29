@@ -16,6 +16,7 @@ import type { MapSnapshot, WalkingMap } from '../walkingMap';
 const props = defineProps<{
   city?: City;
   points: Points;
+  currentLocation?: Coordinates | null;
   editable: boolean;
   route: Route | null;
   selection: RouteSelection;
@@ -42,6 +43,7 @@ const snapshot = (): MapSnapshot => ({
   center: props.city?.center,
   zoom: props.city?.zoom,
   points: [...props.points],
+  currentLocation: props.currentLocation,
   editable: props.editable,
   route: props.route,
   selection: props.selection,
@@ -79,6 +81,7 @@ watch(
   () => [
     props.points[0],
     props.points[1],
+    props.currentLocation,
     props.route,
     props.selection,
     props.bbox,

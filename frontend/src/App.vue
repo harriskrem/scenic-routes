@@ -185,6 +185,13 @@ function useStartingLocation() {
       @selection="selection = $event"
       @detour="setDetour"
     />
+    <CalculateWalk
+      :busy="busy"
+      :status="status"
+      :has-calculated="hasCalculated"
+      :can-calculate="canCalculate"
+      @find="findRoute"
+    />
     <MapView
       :key="cityId"
       :city="city"
@@ -202,13 +209,6 @@ function useStartingLocation() {
       @drag-start="startDrag"
       @change-route="changeRoute"
       @place="selectedPlace = $event"
-    />
-    <CalculateWalk
-      :busy="busy"
-      :status="status"
-      :has-calculated="hasCalculated"
-      :can-calculate="canCalculate"
-      @find="findRoute"
     />
     <aside class="panel" aria-label="Plan a scenic walk">
       <div ref="panelContent" class="panel-content">

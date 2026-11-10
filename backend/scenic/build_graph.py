@@ -22,6 +22,7 @@ from . import scoring
 from .config import DATA_DIR, RAW_KEY, USER_AGENT
 from .cities import CITIES, city_config, coverage_geometry, data_directory
 from .scoring import feature_indexes, is_restricted, score_edge, text
+from .runtime import save_runtime
 
 LOG = logging.getLogger(__name__)
 TAGS = {
@@ -199,6 +200,7 @@ def build(refresh=False, rescore=False, city_id="athens"):
                 "weights": scoring.WEIGHTS, "radii_metres": scoring.RADII,
                 "osmnx_version": ox.__version__}
     ox.save_graphml(graph, directory / manifest["graph"])
+    save_runtime(graph, directory / manifest["graph"])
     (directory / manifest["heatmap"]).write_text(json.dumps({"type": "FeatureCollection", "features": [f for u, v, f in heatmap if u in graph and v in graph]}, ensure_ascii=False, separators=(",", ":")))
     # Publish only after every dataset file is complete.
     temporary = directory / "manifest.tmp"

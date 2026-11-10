@@ -135,7 +135,7 @@ flowchart LR
 
 The implementation sequence is data and scores → routing and tests → API and map → real Athens validation. See `DECISIONS.md` for scoring weights, tuning, validation results, and limitations.
 
-Each build automatically selects an appropriate metric UTM projection. Athens’s legacy graph uses EPSG:32634. Scoring and routing use the selected graph’s projection, including conversion of nearby places back to longitude/latitude. Feature queries use Shapely spatial indexes. Routes use positive edge costs `length × (1 − beta × niceness)` across a fixed beta sweep, keep candidates within the cap, then choose the highest length-weighted mean score. A single directed topology stores the selected parallel edge and cost for every beta, avoiding eleven complete network copies. Routing engines load on demand into a two-city LRU cache, with separate result caches. Beta zero supplies the shortest path and a fallback at every cap. This is a candidate-search heuristic, not an exact solution to constrained scenic optimization.
+Each build automatically selects an appropriate metric UTM projection. Athens’s legacy graph uses EPSG:32634. Scoring and routing use the selected graph’s projection, including conversion of nearby places back to longitude/latitude. Feature queries use Shapely spatial indexes. Routes use positive edge costs `length × (1 − beta × niceness)` across a fixed beta sweep, keep candidates within the cap, then choose the highest length-weighted mean score. A single directed topology stores the selected parallel edge and cost for every beta, avoiding eleven complete network copies. Routing engines load on demand into a two-city LRU cache. Each engine caches up to 128 endpoint-pair candidate sets independently of the distance allowance, and 512 final results. Changing the allowance reuses the candidate search; switching between the displayed scenic and shortest routes only updates map styling and nearby places, without uploading unchanged route geometry again. Beta zero supplies the shortest path and a fallback at every cap. This is a candidate-search heuristic, not an exact solution to constrained scenic optimization.
 
 ## API
 
@@ -170,6 +170,29 @@ Set environment variables consistently for the build and server:
 
 The shared catalog in `shared/cities.json` defines cities, search countries/languages, initial map settings, municipal lookup queries, and suggested walks. `SCENIC_BBOX` remains an Athens-only override; it does not redefine another city. `backend/data/` is ignored by Git. New artifacts live under `backend/data/<city>/`, with an atomic manifest published after unique graph and heatmap files are complete. The original root Athens manifest and raw cache remain readable. Raw files are keyed by city and coverage; scored builds include the city definition, boundary, projection, and scoring/build source in their fingerprint. A current second build performs no downloads or scoring. `--rescore` recomputes from raw cache. `--refresh` recreates raw files, while retaining OSMnx's HTTP response cache. For a genuinely new OSM snapshot, archive or remove the relevant raw cache and HTTP cache first, then rebuild. Search results persist in SQLite; remove that cache to refresh place names.
 
+### Compact runtime datasets
+
+New builds also write a versioned `.routing-v1.jsonl.gz` sidecar beside the scored GraphML. It retains all junctions and directed path segments, full-precision geometry, scores, street names, nearby places, and warnings needed by routing. Unused build attributes are omitted. The server reads records incrementally instead of constructing a large XML document in memory. No Python objects are unpickled.
+
+Prepare sidecars for existing datasets without downloading or rescoring:
+
+```sh
+PYTHONPATH=backend .venv/bin/python -m scenic.runtime --all
+# Or: --city amsterdam
+```
+
+Restart a running server without auto-reload to use the new loader. Runtime artifacts are written atomically and checked against the source GraphML's size and modification time. Missing, stale, or unreadable sidecars fall back to GraphML; regeneration is an offline operation, never part of a route request. Keep GraphML available for this fallback and future preparation.
+
+Measured active files on 10 November 2026 (MiB):
+
+| City | Scored GraphML | Routing sidecar | Optional street heatmap |
+| --- | ---: | ---: | ---: |
+| Athens | 78.1 | 6.5 | 11.9 |
+| Luxembourg City | 33.7 | 3.4 | 5.3 |
+| Amsterdam | 234.2 | 21.0 | 36.8 |
+
+The data folder previously occupied approximately 1.8 GiB, including raw downloads and superseded builds. On 10 November 2026, 14 unused files (934.7 MiB of superseded scored graphs, heatmaps, and an older Amsterdam raw cache) were moved into a verified 91.6 MiB compressed archive under `backend/data-archives/2026-11-10-unused-datasets/`, saving approximately 843 MiB. The archive directory is excluded from Git and contains a checksum inventory and `RESTORE.txt` instructions. Each archived file was verified before its loose original was removed. All 25 protected files—including active manifests, GraphML fallbacks, heatmaps, runtime sidecars, boundary caches, and current raw rebuild inputs—were checksum-verified unchanged. Keep these current inputs available for offline rescoring and fallback. Heatmaps remain opt-in whole-city GeoJSON downloads and are separate from route selection.
+
 ## Verification
 
 ```sh
@@ -194,7 +217,7 @@ PLAYWRIGHT_CHANNEL=chrome npm run test:e2e
 
 Use `TEST_BASE_URL` for a different server address. Browser checks cover JavaScript-disabled content, hydration, all five Athens example walks, automatic city selection, remembered-city fallback, city switching, mobile map clicks and dragging, keyboard search, route controls, heatmap, warnings, places, and error recovery. Search UI tests use controlled responses rather than repeatedly querying Nominatim. The Python suite tests the real search adapter's caching and rate limiter. Browser verification screenshots are saved under `/tmp/scenic-routes-*.png`; existing documentation images remain unchanged.
 
-Backend tests cover scenic limits, parallel-edge selection, score bounds, public-access filtering, traffic alignment, POI deduplication, GraphML round-trips, API errors, and search caching/rate limiting. Five real-data tests run when a dataset is present and skip otherwise. Real-data checks also cover the new cities when their datasets are available, including outer neighborhoods and Weesp. `scenic.validate_city --city amsterdam` (or `--all`) records loading time, process peak memory, route timings, street names, places, warnings, endpoint gaps, and geometries under `backend/data/<city>/validation.json` and `validation.geojson`. The original `scenic.validate_athens` command remains supported. On this machine, the validated Amsterdam municipality dataset has 103,976 junctions and 273,518 directed segments. A cold router load took about 14 seconds and peaked around 3.4 GB of process memory; the sampled walks then calculated in 3–27 ms. First calculations after loading or cache eviction therefore take longer than subsequent calculations.
+Backend tests cover scenic limits, parallel-edge selection, score bounds, public-access filtering, traffic alignment, POI deduplication, GraphML round-trips, API errors, and search caching/rate limiting. Five real-data tests run when a dataset is present and skip otherwise. Real-data checks also cover the new cities when their datasets are available, including outer neighborhoods and Weesp. `scenic.validate_city --city amsterdam` (or `--all`) records loading time, process peak memory, route timings, street names, places, warnings, endpoint gaps, and geometries under `backend/data/<city>/validation.json` and `validation.geojson`. The original `scenic.validate_athens` command remains supported. On this machine, the validated Amsterdam municipality dataset has 103,976 junctions and 273,518 directed segments. With the compact runtime artifact, a cold router load measured 4.4 seconds and 979 MiB of process peak memory, compared with 13.7 seconds and 3,294 MiB using GraphML on the same machine. Sampled uncached routes calculated in 7–24 ms; changing only the distance allowance took 0.5–1.3 ms. These are local in-process measurements, not end-to-end latency guarantees. First calculations after loading or cache eviction still take longer than subsequent calculations. Full JSON responses matched GraphML for 64 combinations of example/outer-neighborhood walks and distance allowances across all three cities.
 
 ## Data and service etiquette
 

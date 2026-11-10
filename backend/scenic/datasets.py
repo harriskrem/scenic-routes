@@ -2,23 +2,38 @@
 
 import logging
 import threading
+import zlib
 from collections import OrderedDict
 from xml.etree.ElementTree import ParseError
 
 import networkx as nx
 import osmnx as ox
 from pyproj import CRS
+from shapely.errors import ShapelyError
 
 from .cities import artifact_file, city_config, coverage_geometry, manifest_file, read_manifest
 from .routing import Router
+from .runtime import load_runtime, runtime_path
+
+
+def load_graphml(path):
+    return ox.load_graphml(path, edge_dtypes={"niceness": float,
+        **{f"feature_{key}": float for key in ("green", "culture", "quiet", "street", "archaeology", "square")}})
 
 
 def load_dataset(city_id="athens"):
     manifest = read_manifest(city_id)
     if manifest is None:
         return None, None
-    graph = ox.load_graphml(artifact_file(city_id, manifest, "graph"), edge_dtypes={"niceness": float,
-        **{f"feature_{key}": float for key in ("green", "culture", "quiet", "street", "archaeology", "square")}})
+    path = artifact_file(city_id, manifest, "graph")
+    graph = None
+    if runtime_path(path).is_file():
+        try:
+            graph = load_runtime(path)
+        except (OSError, EOFError, ValueError, KeyError, TypeError, zlib.error, ShapelyError):
+            logging.warning("Ignoring invalid runtime dataset for %s; using GraphML", city_id)
+    if graph is None:
+        graph = load_graphml(path)
     if manifest.get("crs") and CRS(graph.graph["crs"]) != CRS(manifest["crs"]):
         raise ValueError("The dataset projection does not match its manifest. Rebuild this city.")
     return Router(graph, city_id, coverage_geometry(city_id, manifest)), manifest
@@ -72,4 +87,5 @@ class DatasetStore:
             while len(self.cache) > self.capacity:
                 _, (evicted, _) = self.cache.popitem(last=False)
                 evicted.paths.cache_clear()
+                evicted.candidates.cache_clear()
             return router, manifest

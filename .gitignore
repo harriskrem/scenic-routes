@@ -2,6 +2,7 @@
 __pycache__/
 .pytest_cache/
 backend/data/
+backend/data-archives/
 /docs/**
 *.pyc
 .DS_Store

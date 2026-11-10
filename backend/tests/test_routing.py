@@ -76,3 +76,17 @@ def test_paths_are_simple_positive_cost_and_cached(tiny_graph):
 def test_snap_distance_limit(tiny_graph):
     with pytest.raises(RouteError, match='too far'):
         Router(tiny_graph).snap(37.96, 23.71)
+
+
+def test_allowance_changes_reuse_candidates(tiny_graph, monkeypatch):
+    import networkx as nx
+    from unittest.mock import Mock
+    search = Mock(wraps=nx.bidirectional_dijkstra)
+    monkeypatch.setattr(nx, 'bidirectional_dijkstra', search)
+    router = Router(tiny_graph)
+    first = router.route(*endpoints(tiny_graph), 1.1)
+    assert search.call_count == len(BETAS)
+    second = router.route(*endpoints(tiny_graph), 1.3)
+    assert search.call_count == len(BETAS)
+    assert first['scenic']['length_m'] == 200
+    assert second['scenic']['length_m'] == 240

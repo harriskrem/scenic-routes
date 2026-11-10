@@ -277,7 +277,9 @@ it('renders every selected-route place and synchronizes marker/list selection wi
   expect(pins[9].element.getAttribute('aria-pressed')).toBe('true');
   expect(events.place).toHaveBeenLastCalledWith('scenic-9');
   const fits = fake.map.fitBounds.mock.calls.length;
+  const uploads = fake.sources.scenic.setData.mock.calls.length;
   instance.update({ ...snapshot, selection: 'fastest' });
+  expect(fake.sources.scenic.setData).toHaveBeenCalledTimes(uploads);
   expect(fake.map.fitBounds).toHaveBeenCalledTimes(fits);
   expect(pins.every((pin) => pin.remove.mock.calls.length === 1)).toBe(true);
   expect(fake.createdMarkers.at(-1)?.element.getAttribute('aria-label')).toContain('Direct place');

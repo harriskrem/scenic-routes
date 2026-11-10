@@ -95,13 +95,14 @@ export function createWalkingMap(container: HTMLElement, initial: MapSnapshot, e
   map.on('zoom', syncPlaceDetail);
   syncPlaceDetail();
 
-  function drawRoute() {
+  function drawRoute(uploadGeometry = true) {
     if (!ready || disposed) return;
-    for (const name of ['fastest', 'scenic'] as const) {
-      (map.getSource(name) as GeoJSONSource).setData(
-        snapshot.route ? feature(snapshot.route[name].geometry) : empty(),
-      );
-    }
+    if (uploadGeometry)
+      for (const name of ['fastest', 'scenic'] as const) {
+        (map.getSource(name) as GeoJSONSource).setData(
+          snapshot.route ? feature(snapshot.route[name].geometry) : empty(),
+        );
+      }
     for (const name of ['fastest', 'scenic'] as const) {
       const selected = name === snapshot.selection;
       map.setPaintProperty(`${name}-line`, 'line-width', selected ? 5 : 3);
@@ -113,6 +114,7 @@ export function createWalkingMap(container: HTMLElement, initial: MapSnapshot, e
     // Draw the selected path above the alternative, including shared segments.
     map.moveLayer(`${snapshot.selection}-casing`, 'connector-lines');
     map.moveLayer(`${snapshot.selection}-line`, 'connector-lines');
+    if (!uploadGeometry) return;
     const connectors = empty();
     const route = snapshot.route;
     if (route)
@@ -342,9 +344,14 @@ export function createWalkingMap(container: HTMLElement, initial: MapSnapshot, e
       const changedRoute = snapshot.route !== next.route;
       const changedSelection = snapshot.selection !== next.selection;
       const changedBounds = snapshot.bbox !== next.bbox;
+      const changedPoints = snapshot.points.some(
+        (point, index) =>
+          point?.[0] !== next.points[index]?.[0] || point?.[1] !== next.points[index]?.[1],
+      );
       snapshot = next;
       syncMarkers();
-      drawRoute();
+      if (changedRoute || changedPoints || changedSelection)
+        drawRoute(changedRoute || changedPoints);
       if (changedRoute || changedSelection) syncPlaces();
       if (ready && ((changedRoute && next.route) || changedBounds)) fitView();
       syncLocation();

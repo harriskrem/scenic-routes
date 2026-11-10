@@ -47,6 +47,7 @@ class Router:
                               for beta, key in zip(BETAS, selected))
                 self.network.add_edge(u, v, costs=costs, keys=tuple(selected))
         # An instance-owned cache can be released when the city is evicted.
+        self.candidates = lru_cache(maxsize=128)(self._candidates)
         self.paths = lru_cache(maxsize=512)(self._paths)
 
     def snap(self, latitude, longitude):
@@ -74,9 +75,16 @@ class Router:
                 "distance_ratio": scenic["length_m"] / fastest["length_m"]}
 
     def _paths(self, source, target, detour):
+        candidates = self.candidates(source, target)
+        shortest_length = candidates[0][1]
+        options = [option for option in candidates if option[1] <= shortest_length * detour + 1e-8]
+        fastest = self.describe(options[0][2])
+        best = max(options, key=lambda option: (option[0], -option[1]))
+        return fastest, fastest if best is options[0] else self.describe(best[2])
+
+    def _candidates(self, source, target):
         options = []
         signatures = set()
-        shortest_length = None
         for index, _ in enumerate(BETAS):
             try:
                 nodes = nx.bidirectional_dijkstra(self.network, source, target,
@@ -89,14 +97,9 @@ class Router:
                 continue
             signatures.add(signature)
             length = sum(self.graph[u][v][k]["length"] for u, v, k in edges)
-            if shortest_length is None:
-                shortest_length = length
-            if length <= shortest_length * detour + 1e-8:
-                mean = sum(self.graph[u][v][k]["length"] * self.graph[u][v][k]["niceness"] for u, v, k in edges) / length
-                options.append((mean, length, edges))
-        fastest = self.describe(options[0][2])
-        best = max(options, key=lambda option: (option[0], -option[1]))
-        return fastest, self.describe(best[2])
+            mean = sum(self.graph[u][v][k]["length"] * self.graph[u][v][k]["niceness"] for u, v, k in edges) / length
+            options.append((mean, length, edges))
+        return options
 
     def describe(self, edges):
         coordinates, pois, warnings, streets = [], [], set(), []

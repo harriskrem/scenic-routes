@@ -1,22 +1,23 @@
 """Lazy, bounded routing engines; dataset preparation is always offline."""
 
 import logging
+import hashlib
 import threading
 import zlib
 from collections import OrderedDict
 from xml.etree.ElementTree import ParseError
 
 import networkx as nx
-import osmnx as ox
 from pyproj import CRS
 from shapely.errors import ShapelyError
 
 from .cities import artifact_file, city_config, coverage_geometry, manifest_file, read_manifest
 from .routing import Router
-from .runtime import load_runtime, runtime_path
+from .runtime import load_runtime, load_runtime_file, runtime_path
 
 
 def load_graphml(path):
+    import osmnx as ox  # Only offline builds and the local GraphML fallback need OSMnx.
     return ox.load_graphml(path, edge_dtypes={"niceness": float,
         **{f"feature_{key}": float for key in ("green", "culture", "quiet", "street", "archaeology", "square")}})
 
@@ -25,9 +26,15 @@ def load_dataset(city_id="athens"):
     manifest = read_manifest(city_id)
     if manifest is None:
         return None, None
-    path = artifact_file(city_id, manifest, "graph")
     graph = None
-    if runtime_path(path).is_file():
+    portable = manifest.get("format") == "scenic-runtime-v1"
+    path = artifact_file(city_id, manifest, "runtime" if portable else "graph")
+    if portable:
+        with path.open('rb') as stream:
+            if hashlib.file_digest(stream, 'sha256').hexdigest() != manifest['runtime_sha256']:
+                raise ValueError('Runtime dataset checksum mismatch')
+        graph = load_runtime_file(path, manifest['runtime_source'])
+    elif runtime_path(path).is_file():
         try:
             graph = load_runtime(path)
         except (OSError, EOFError, ValueError, KeyError, TypeError, zlib.error, ShapelyError):
@@ -76,7 +83,8 @@ class DatasetStore:
                 return None, None
             try:
                 router, manifest = self.loader(city_id)
-            except (OSError, ValueError, RuntimeError, KeyError, TypeError, ParseError, nx.NetworkXError):
+            except (OSError, EOFError, ValueError, RuntimeError, KeyError, TypeError, ParseError,
+                    zlib.error, ShapelyError, nx.NetworkXError):
                 logging.exception("Could not load %s walking data", city_id)
                 router, manifest = None, None
             if router is None:

@@ -1,0 +1,16 @@
+.git
+.venv
+node_modules
+.pytest_cache
+**/__pycache__
+backend/data
+backend/data-archives
+backend/deployment-data
+frontend/public/datasets
+backend/scenic/_cities.json
+docs
+test-results
+playwright-report
+dist
+.prerender
+.env*

@@ -1,0 +1,29 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "app": {
+      "root": ".",
+      "framework": "vite",
+      "installCommand": "npm ci",
+      "buildCommand": "node scripts/datasets.mjs heatmaps && npm run build",
+      "outputDirectory": "dist"
+    },
+    "backend": {
+      "root": "backend",
+      "framework": "fastapi",
+      "entrypoint": "scenic.api:app",
+      "devCommand": "python -m uvicorn scenic.api:app --host 127.0.0.1 --port $PORT",
+      "buildCommand": "python prepare_vercel.py",
+      "functions": {
+        "scenic/api.py": {
+          "includeFiles": "{scenic/_cities.json,deployment-data/**}",
+          "excludeFiles": "{tests/**,data-archives/**,data/**/raw-*/**,data/overpass-cache/**,**/__pycache__/**}"
+        }
+      }
+    }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": { "service": "backend" } },
+    { "source": "/(.*)", "destination": { "service": "app" } }
+  ]
+}

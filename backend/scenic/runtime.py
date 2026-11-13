@@ -57,10 +57,15 @@ def save_runtime(graph, graph_path):
 
 
 def load_runtime(graph_path):
-    with gzip.open(runtime_path(graph_path), 'rt', encoding='utf-8') as stream:
+    return load_runtime_file(runtime_path(graph_path), source_signature(graph_path))
+
+
+def load_runtime_file(path, expected_source):
+    """Load a standalone artifact whose source signature is pinned by its manifest."""
+    with gzip.open(path, 'rt', encoding='utf-8') as stream:
         header = json.loads(stream.readline())
         if (header['version'] != VERSION or header['fields'] != list(EDGE_FIELDS)
-                or header['source'] != source_signature(graph_path)):
+                or header['source'] != expected_source):
             raise ValueError('Runtime dataset version or source has changed')
         graph = nx.MultiDiGraph(crs=header['crs'])
         for _ in range(header['nodes']):

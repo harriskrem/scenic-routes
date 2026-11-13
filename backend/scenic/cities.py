@@ -2,12 +2,18 @@
 
 import json
 import math
+import re
+from pathlib import Path
 from shapely.errors import ShapelyError
 from shapely.geometry import Point, box, shape
 
 from .config import BBOX, DATA_DIR, ROOT
 
-CITIES = {city["id"]: city for city in json.loads((ROOT / "shared" / "cities.json").read_text())}
+# The local app reads the shared source; the Vercel service ships a build-time copy.
+CATALOG = ROOT / "shared" / "cities.json"
+if not CATALOG.is_file():
+    CATALOG = Path(__file__).with_name("_cities.json")
+CITIES = {city["id"]: city for city in json.loads(CATALOG.read_text())}
 CITIES["athens"]["bbox"] = list(BBOX)
 
 
@@ -50,7 +56,16 @@ def read_manifest(city_id):
             return None
         if city_id != "athens" and not manifest.get("coverage"):
             return None
-        for key in ("graph", "heatmap"):
+        portable = manifest.get("format") == "scenic-runtime-v1"
+        if portable:
+            if not re.fullmatch(r"[0-9a-f]{64}", manifest.get("runtime_sha256", "")):
+                return None
+            source = manifest.get("runtime_source")
+            if not isinstance(source, list) or len(source) != 2 or not all(type(n) is int and n > 0 for n in source):
+                return None
+            if not re.fullmatch(r"/datasets/[0-9a-f]{16}/[a-z]+\.geojson", manifest.get("heatmap_url", "")):
+                return None
+        for key in (("runtime",) if portable else ("graph", "heatmap")):
             file = path.parent / manifest[key]
             if not file.resolve().is_relative_to(path.parent.resolve()) or not file.is_file():
                 return None

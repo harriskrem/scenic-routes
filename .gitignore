@@ -3,6 +3,10 @@ __pycache__/
 .pytest_cache/
 backend/data/
 backend/data-archives/
+backend/scenic/_cities.json
+backend/deployment-data/
+frontend/public/datasets/
+.vercel/
 /docs/**
 *.pyc
 .DS_Store
@@ -19,3 +23,5 @@ playwright-report/
 # Keep Markdown notes local; README files remain versioned.
 *.[Mm][Dd]
 ![Rr][Ee][Aa][Dd][Mm][Ee].[Mm][Dd]
+.vercel
+.env*

@@ -44,6 +44,50 @@ Open **http://127.0.0.1:5173** for Vue hot updates. Vite proxies `/api` to port 
 
 `npm run preview` serves the built frontend on port 4173 with the same API proxy. Built assets can also be served directly by FastAPI, preserving the single-origin launch.
 
+### Vercel multi-service configuration
+
+The root `vercel.json` defines two independently built services on one domain:
+
+| Service | Source root | Public paths | Build |
+| --- | --- | --- | --- |
+| `app` | Repository root (`.`) | `/` and all non-API paths | `npm ci`, download heatmaps, then `npm run build`; serves `dist` |
+| `backend` | `backend` | `/api/*` | Python 3.12, `scenic.api:app`; runs `python prepare_vercel.py` |
+
+Keep the Vercel project's Root Directory at `./` and select **Services**. Build settings belong to each service in `vercel.json`. The API rewrite precedes the frontend catch-all, and Vercel preserves `/api` when forwarding to FastAPI, matching the existing endpoint paths. Unknown API paths remain backend 404s.
+
+There are **no internal service bindings**. The frontend is prerendered at build time and makes its API requests in the visitor's browser using same-origin `/api/...` URLs. It has no server function calling the backend. Binding URLs only exist in server functions at runtime; do not expose one through a `VITE_` variable or replace the browser URLs with a private service address. The localhost proxy in `vite.config.ts` is only for ordinary Vite development/preview. See [Services routing](https://vercel.com/docs/services/routing) and [service bindings](https://vercel.com/docs/services/bindings).
+
+`backend/prepare_vercel.py` copies the authoritative `shared/cities.json` into a generated backend-local catalog, so the function can import without access to the repository's parent directories. On Vercel it also downloads the pinned compact routing artifacts from private Blob storage to `backend/deployment-data`. `backend/pyproject.toml` lists the cloud dependencies; the existing requirements files retain the complete offline rebuild environment. The generated files, Vercel metadata, local datasets, archives, and credentials are excluded from Git and CLI uploads.
+
+The private store `scenic-routes-ivty-blob` is connected to project `scenic-routes`. Keep its `BLOB` prefix and OIDC authentication. Both service builds inherit the connection's environment variables; no browser-visible token or internal service binding is needed. Enable Development as well as Preview and Production for uploads from a linked local checkout.
+
+`shared/datasets.json` pins the release, private Blob paths, file sizes, SHA-256 hashes, and portable city manifests. The backend downloads only the three compressed routing files (about 31 MiB), verifies each checksum, and bundles them with the function. Requests do not download datasets. The app build downloads and verifies the heatmaps (about 54 MiB) into ignored `frontend/public/datasets/<release>/`; Vite publishes those as public static files. `/api/niceness.geojson?city=...` redirects to the corresponding static overlay, avoiding large function responses. Private routing files remain private; the street overlays are intentionally public website assets.
+
+To publish a new dataset release after rebuilding and preparing all three local runtime files:
+
+```sh
+.venv/bin/python backend/export_datasets.py
+vercel link --project scenic-routes
+vercel env pull .env.local
+node --env-file=.env.local scripts/datasets.mjs upload
+```
+
+The export stages only active routing files and heatmaps under ignored `backend/data/deploy/<release>/`. It excludes raw inputs, GraphML fallbacks, archives, and search caches. Uploads use immutable release paths and refuse overwrites. Commit the updated descriptor with the code after verifying the upload; older release paths support deployment rollback. Keep local GraphML/raw files for rebuilding and fallback. Deployment mode validates the pinned source signature without requiring those large source files.
+
+To test the services together without creating a cloud project or logging in, install frontend and Python dependencies as described above, activate the Python environment, and run:
+
+```sh
+source .venv/bin/activate
+npx vercel dev --local
+```
+
+The service routing and build-time dataset provisioning are configured; **a full cloud deployment still needs these checks**:
+
+- **Search and address lookup:** The current SQLite cache is written under `SCENIC_DATA_DIR`, and the shared request pacing exists only inside one Python process. A Vercel deployment needs a shared cache/limiter or a suitable hosted geocoding service. Merely relocating SQLite to temporary storage does not preserve the cache or coordinate multiple instances.
+- **Bundle and memory:** Measure the actual Linux deployment bundle with its Python dependencies and data against the project's limits. Test cold starts and the two-city engine cache under load. The cloud configuration excludes OSMnx, raw rebuild inputs, and GraphML fallbacks; compact loading uses less memory, but the routing graph still occupies memory after decompression.
+
+No cloud deployment is created by these preparation commands. Set `SITE_URL=https://scenic-routes-rose.vercel.app` for the production frontend when deploying to the existing project's domain.
+
 ### Prerendering and SEO
 
 `npm run build` type-checks the app, builds browser assets, renders the initial Vue page at build time, and writes the resulting HTML to `dist/index.html`. The temporary server bundle is removed afterward. The heading, introductory copy, five suggested walks, attribution, and explanatory content are in the initial HTML without JavaScript. The browser hydrates that same content; MapLibre starts only after mounting. Custom route results are calculated on demand and are not prerendered.

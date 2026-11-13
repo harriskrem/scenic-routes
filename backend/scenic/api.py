@@ -6,7 +6,7 @@ import httpx
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -97,6 +97,8 @@ def create_app(router=None, manifest=None, store=None):
         meta = request.app.state.datasets.metadata(city)
         if not request.app.state.datasets.available(city) or meta is None:
             raise HTTPException(503, "The street heatmap is not available.")
+        if meta.get("format") == "scenic-runtime-v1":
+            return RedirectResponse(meta["heatmap_url"], status_code=307)
         path = artifact_file(city, meta, "heatmap")
         if not path.is_file():
             raise HTTPException(503, "The street heatmap is not available.")

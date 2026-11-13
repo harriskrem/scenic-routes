@@ -1,0 +1,23 @@
+[project]
+name = "scenic-routes-backend"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi==0.115.12",
+  "uvicorn==0.34.2",
+  "httpx==0.28.1",
+  "networkx==3.7",
+  "numpy==2.5.4",
+  "scipy==1.18.1",
+  "shapely==2.2.0",
+  "pyproj==3.8.0",
+  "vercel-blob==0.5.1",
+]
+
+# Offline rebuilds and the GraphML fallback retain their full local environment
+# in requirements.txt / requirements.lock.txt. Cloud functions only read runtime artifacts.
+[tool.uv]
+package = false
+
+[tool.vercel]
+entrypoint = "scenic.api:app"

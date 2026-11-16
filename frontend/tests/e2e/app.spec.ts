@@ -19,8 +19,11 @@ async function openApp(page: Page) {
   await expect(page.locator('#map canvas')).toHaveCount(1);
 }
 async function example(page: Page, index = 0) {
+  if (await page.locator('#suggestions').count())
+    await page.locator('#suggestions > summary').click();
   if (index === 2 || index === 4) await page.locator('.extra-walks summary').click();
-  await page.locator(`[data-example="${index}"]`).click();
+  if (await page.locator('#suggestions').count())
+    await page.locator(`[data-example="${index}"]`).click();
   await page.locator('#find-route').click();
   await expect(page.locator('#status')).toHaveText(
     'Your walk is ready. Select a route or explore nearby places.',
@@ -89,12 +92,14 @@ test('hydrates cleanly and runs all five Athens walks, swaps, slider, places, he
     await expect(page.locator('.maplibregl-popup')).toHaveCount(0);
   }
   await example(page);
+  await page.locator('#change-route').click();
   const previous = await page.locator('#from-input').inputValue();
   await page.locator('#swap').click();
   await expect(page.locator('#to-input')).toHaveValue(previous);
   await expect(page.locator('#route-results')).toHaveCount(0);
   await page.locator('#find-route').click();
   await expect(page.locator('#status')).toContainText('Your walk is ready.');
+  await page.locator('#change-route').click();
   await page.locator('.distance-settings summary').click();
   const slider = page.locator('#detour');
   await slider.focus();
@@ -103,11 +108,14 @@ test('hydrates cleanly and runs all five Athens walks, swaps, slider, places, he
   await expect(page.locator('#route-results')).toHaveCount(0);
   await page.locator('#find-route').click();
   await expect(page.locator('#status')).toContainText('Your walk is ready.');
+  await page.locator('#change-route').click();
+  await page.locator('.distance-settings summary').click();
   await slider.fill('1');
   await expect(page.locator('#detour-value')).toHaveText('No extra distance');
   await page.locator('#find-route').click();
   await expect(page.locator('#status')).toContainText('Your walk is ready.');
   await expect(page.locator('#route-benefit')).toContainText('The direct way');
+  await page.locator('.map-layers > summary').click();
   await page.locator('#heatmap-toggle').click();
   await expect(page.locator('#heatmap-toggle')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#heatmap-legend')).toBeVisible();
@@ -204,6 +212,7 @@ test('search empty/error and route error states recover without breaking the pla
       json: { detail: 'Choose points closer to the walking network.' },
     }),
   );
+  await page.locator('#suggestions > summary').click();
   await page.locator('[data-example="0"]').click();
   await page.locator('#find-route').click();
   await expect(page.locator('#status')).toHaveText('Choose points closer to the walking network.');
@@ -222,9 +231,11 @@ test('phone calculation is explicit and place markers follow the selected route'
     if (request.url().includes('/api/route?')) requests++;
   });
   await expect(page.locator('#find-route')).toBeDisabled();
+  await page.locator('#suggestions > summary').click();
   await page.locator('[data-example="0"]').click();
   await expect(page.locator('#find-route')).toBeEnabled();
   expect(requests).toBe(0);
+  await page.locator('.walk-settings > summary').click();
   await page.getByRole('radio', { name: 'Shortest', exact: true }).check();
   await expect(page.locator('.distance-settings')).toBeHidden();
   await page.getByRole('radio', { name: 'Scenic', exact: true }).check();
@@ -238,9 +249,7 @@ test('phone calculation is explicit and place markers follow the selected route'
   await expect(page.locator('#route-results')).toBeVisible();
   await expect(page.locator('.place-pin')).toHaveCount(result.scenic.pois.length);
   await page.screenshot({ path: '/tmp/scenic-routes-mobile-route.png', fullPage: true });
-  const endpoints = await page
-    .locator('.itinerary input')
-    .evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value));
+  const endpoints = await page.locator('.walk-summary > div').allTextContents();
   await page.locator('#places-list button').first().click();
   await expect(page.locator('.maplibregl-popup')).toBeInViewport();
   await expect(page.locator('.place-pin.selected')).toHaveText('1');
@@ -249,11 +258,7 @@ test('phone calculation is explicit and place markers follow the selected route'
   await page.locator('.place-pin').first().focus();
   await page.locator('.place-pin').first().press('Enter');
   await expect(page.locator('.maplibregl-popup')).toBeVisible();
-  expect(
-    await page
-      .locator('.itinerary input')
-      .evaluateAll((inputs) => inputs.map((input) => (input as HTMLInputElement).value)),
-  ).toEqual(endpoints);
+  expect(await page.locator('.walk-summary > div').allTextContents()).toEqual(endpoints);
   expect(requests).toBe(1);
   await page.locator('.route-option').nth(1).click();
   await expect(page.locator('.place-pin')).toHaveCount(result.fastest.pois.length);
@@ -264,7 +269,7 @@ test('phone calculation is explicit and place markers follow the selected route'
     .locator('.map-region')
     .evaluate((el) => el.getBoundingClientRect().top + scrollY);
   const controlsBottom = await page
-    .locator('.planner-controls')
+    .locator('.walk-summary')
     .evaluate((el) => el.getBoundingClientRect().bottom + scrollY);
   expect(controlsBottom).toBeLessThanOrEqual(mapTop + 1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -272,23 +277,21 @@ test('phone calculation is explicit and place markers follow the selected route'
   await expect(page.locator('.place-pin')).toHaveCount(0);
 });
 
-test('calculated routes survive map taps until Change route is pressed', async ({ page }) => {
+test('calculated routes survive map taps until Edit walk is pressed', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openApp(page);
   await example(page);
-  const from = await page.locator('#from-input').inputValue();
-  const to = await page.locator('#to-input').inputValue();
+  const summary = (await page.locator('.walk-summary').textContent()) ?? '';
   const places = await page.locator('.place-pin').count();
   await page.locator('#map canvas').click({ position: { x: 150, y: 60 } });
   await expect(page.locator('#route-results')).toBeVisible();
-  await expect(page.locator('#from-input')).toHaveValue(from);
-  await expect(page.locator('#to-input')).toHaveValue(to);
+  await expect(page.locator('.walk-summary')).toHaveText(summary);
   await expect(page.locator('.place-pin')).toHaveCount(places);
   await expect(page.locator('.map-pin.locked')).toHaveCount(2);
   await page.locator('#change-route').click();
   await expect(page.locator('#route-results')).toHaveCount(0);
-  await expect(page.locator('#from-input')).toHaveValue(from);
-  await expect(page.locator('#to-input')).toHaveValue(to);
+  await expect(page.locator('#from-input')).toHaveValue('Thiseio');
+  await expect(page.locator('#to-input')).toHaveValue('Acropolis Museum');
   await expect(page.locator('.map-pin.locked')).toHaveCount(0);
   await page.locator('#map canvas').click({ position: { x: 150, y: 60 } });
   await expect(page.locator('#from-input')).toHaveValue('Selected street, Athens');

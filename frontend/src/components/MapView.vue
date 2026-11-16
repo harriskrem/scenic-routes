@@ -28,7 +28,6 @@ const props = defineProps<{
 const emit = defineEmits<{
   report: [message: string, error?: boolean];
   dragStart: [index: Endpoint];
-  changeRoute: [];
   place: [id: Place['id'] | null];
 }>();
 const container = ref<HTMLElement>();
@@ -124,16 +123,19 @@ defineExpose({
   >
     <div id="map" ref="container"></div>
     <div class="map-tools">
-      <button
-        type="button"
-        id="heatmap-toggle"
-        class="map-button"
-        :aria-pressed="heatmap"
-        :disabled="heatmapBusy"
-        @click="toggleHeatmap"
-      >
-        <AtlasIcon name="layers" /> <span>Street scores</span>
-      </button>
+      <details class="map-layers">
+        <summary class="map-button"><AtlasIcon name="layers" /> Layers</summary>
+        <button
+          type="button"
+          id="heatmap-toggle"
+          class="map-button"
+          :aria-pressed="heatmap"
+          :disabled="heatmapBusy"
+          @click="toggleHeatmap"
+        >
+          <AtlasIcon name="layers" /> <span>Street scores</span>
+        </button>
+      </details>
       <button
         type="button"
         id="fit-map"
@@ -145,17 +147,10 @@ defineExpose({
         <AtlasIcon name="fit" />
       </button>
     </div>
-    <button
-      v-if="route"
-      id="change-route"
-      class="map-button map-change-route"
-      type="button"
-      @click="emit('changeRoute')"
-    >
-      Change route
-    </button>
-    <div id="map-hint" class="map-hint" :hidden="Boolean(route)">{{ hint }}</div>
-    <div class="map-legend" id="map-legend">
+    <div id="map-hint" class="map-hint" :hidden="Boolean(route) || points.every(Boolean)">
+      {{ hint }}
+    </div>
+    <div v-if="route" class="map-legend" id="map-legend">
       <span><i class="scenic-line"></i>Scenic</span><span><i class="fast-line"></i>Shortest</span>
     </div>
     <div class="heatmap-legend" id="heatmap-legend" :hidden="!heatmap">

@@ -10,31 +10,34 @@ defineEmits<{ detour: [value: number]; selection: [value: RouteSelection] }>();
 </script>
 <template>
   <section class="planner-controls" aria-label="Route preferences">
-    <fieldset class="route-preference">
-      <legend>Choose your walk</legend>
-      <div class="preference-options">
-        <label :class="{ selected: selection === 'scenic' }">
-          <input
-            type="radio"
-            name="route-preference"
-            value="scenic"
-            :checked="selection === 'scenic'"
-            @change="$emit('selection', 'scenic')"
-          />
-          <AtlasIcon name="tree" /> Scenic
-        </label>
-        <label :class="{ selected: selection === 'fastest' }">
-          <input
-            type="radio"
-            name="route-preference"
-            value="fastest"
-            :checked="selection === 'fastest'"
-            @change="$emit('selection', 'fastest')"
-          />
-          <AtlasIcon name="walk" /> Shortest
-        </label>
-      </div>
-    </fieldset>
+    <details class="walk-settings">
+      <summary>{{ selection === 'scenic' ? 'Scenic walk' : 'Shortest walk' }}</summary>
+      <fieldset class="route-preference">
+        <legend>Choose your walk</legend>
+        <div class="preference-options">
+          <label :class="{ selected: selection === 'scenic' }">
+            <input
+              type="radio"
+              name="route-preference"
+              value="scenic"
+              :checked="selection === 'scenic'"
+              @change="$emit('selection', 'scenic')"
+            />
+            <AtlasIcon name="tree" /> Scenic
+          </label>
+          <label :class="{ selected: selection === 'fastest' }">
+            <input
+              type="radio"
+              name="route-preference"
+              value="fastest"
+              :checked="selection === 'fastest'"
+              @change="$emit('selection', 'fastest')"
+            />
+            <AtlasIcon name="walk" /> Shortest
+          </label>
+        </div>
+      </fieldset>
+    </details>
     <details v-show="selection === 'scenic'" class="distance-settings">
       <summary>
         Extra distance <span>{{ percent === 0 ? 'None' : `Up to ${percent}%` }}</span>

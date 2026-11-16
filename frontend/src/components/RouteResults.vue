@@ -24,7 +24,7 @@ watch(
   (id) => {
     if (
       id != null &&
-      (props.route?.[props.selection].pois.findIndex((place) => place.id === id) ?? -1) >= 8
+      (props.route?.[props.selection].pois.findIndex((place) => place.id === id) ?? -1) >= 3
     )
       all.value = true;
   },
@@ -53,7 +53,19 @@ const traits = computed(() => {
 });
 const walk = computed(() => props.route?.[props.selection]);
 const warnings = computed(() => walk.value?.warnings ?? []);
-const places = computed(() => walk.value?.pois.slice(0, all.value ? undefined : 8) ?? []);
+const warningSummary = computed(() => {
+  const text = warnings.value.join(' ').toLowerCase();
+  const stairs = /stair|step/.test(text);
+  const gate = /gate/.test(text);
+  return stairs && gate
+    ? 'Stairs and a mapped gate'
+    : stairs
+      ? 'Stairs on this walk'
+      : gate
+        ? 'Mapped gate on this walk'
+        : 'Before you set off';
+});
+const places = computed(() => walk.value?.pois.slice(0, all.value ? undefined : 3) ?? []);
 </script>
 <template>
   <section
@@ -63,7 +75,7 @@ const places = computed(() => walk.value?.pois.slice(0, all.value ? undefined : 
   >
     <template v-if="route">
       <div class="section-heading">
-        <h2>Your walk</h2>
+        <h2 tabindex="-1">Your walk</h2>
         <button type="button" class="text-button" id="clear-route" @click="emit('reset')">
           Reset
         </button>
@@ -99,12 +111,6 @@ const places = computed(() => walk.value?.pois.slice(0, all.value ? undefined : 
             : 'The shortest walking distance between A and B.'
         }}
       </p>
-      <div class="route-traits" id="route-traits">
-        <span v-for="trait in traits" :key="String(trait)">{{ trait }}</span>
-      </div>
-      <p class="time-note">
-        Walking time at an easy pace, without stops. Hills and stairs can add time.
-      </p>
       <details
         class="snap-note"
         id="snap-note"
@@ -120,10 +126,21 @@ const places = computed(() => walk.value?.pois.slice(0, all.value ? undefined : 
         </p>
       </details>
       <details class="walk-warnings" id="walk-warnings" :hidden="!warnings.length">
-        <summary><AtlasIcon name="stairs" /><span>Before you set off</span></summary>
+        <summary>
+          <AtlasIcon name="stairs" /><span>{{ warningSummary }}</span>
+        </summary>
         <ul id="warning-list">
           <li v-for="warning in warnings" :key="warning">{{ warning }}</li>
         </ul>
+      </details>
+      <details class="route-details">
+        <summary>Route details</summary>
+        <div class="route-traits" id="route-traits">
+          <span v-for="trait in traits" :key="String(trait)">{{ trait }}</span>
+        </div>
+        <p class="time-note">
+          Walking time at an easy pace, without stops. Hills and stairs can add time.
+        </p>
       </details>
     </template>
     <template v-if="route">
@@ -131,7 +148,6 @@ const places = computed(() => walk.value?.pois.slice(0, all.value ? undefined : 
         <h3>Nearby places</h3>
         <span id="places-count">{{ walk?.pois.length ?? 0 }} nearby</span>
       </div>
-      <p class="places-intro">Places near your path. Tap one to take a look.</p>
       <ol class="places-list" id="places-list">
         <li v-if="!places.length" class="empty-places">
           No named places mapped close to this path. Enjoy the streets themselves.
@@ -143,10 +159,10 @@ const places = computed(() => walk.value?.pois.slice(0, all.value ? undefined : 
             :class="{ 'selected-place': selectedPlace === place.id }"
             @click="emit('place', place)"
           >
-            <AtlasIcon :name="/park|garden|tree/.test(place.type) ? 'tree' : 'place'" /><span
+            <span
               ><strong>{{ place.name }}</strong
               ><small>{{ place.type.replaceAll('_', ' ') }}</small></span
-            ><AtlasIcon class="place-arrow" name="arrow" />
+            >
           </button>
         </li>
       </ol>
@@ -154,10 +170,10 @@ const places = computed(() => walk.value?.pois.slice(0, all.value ? undefined : 
         type="button"
         class="text-button show-more"
         id="show-more"
-        :hidden="all || (walk?.pois.length ?? 0) <= 8"
-        @click="all = true"
+        :hidden="(walk?.pois.length ?? 0) <= 3"
+        @click="all = !all"
       >
-        Show all {{ walk?.pois.length ?? 0 }} places
+        {{ all ? 'Show fewer places' : `Show all ${walk?.pois.length ?? 0} places` }}
       </button>
     </template>
   </section>

@@ -19,10 +19,12 @@ test('detects Amsterdam without setting endpoints and plans walks in each suppor
   await expect(page.locator('.map-region')).toHaveAttribute('data-map-ready', 'true');
   await page.screenshot({ path: '/tmp/scenic-routes-amsterdam-desktop.png' });
   for (const city of ['amsterdam', 'luxembourg', 'athens']) {
+    await page.locator('.city-picker > summary').click();
     await page.locator('#city-select').selectOption(city);
     await expect(page.locator('.map-region')).toHaveAttribute('data-map-ready', 'true');
     await expect(page.locator('#from-input')).toHaveValue('');
     await expect(page.locator('.map-pin')).toHaveCount(0);
+    await page.locator('#suggestions > summary').click();
     await page.locator('[data-example="0"]').click();
     const request = page.waitForRequest((request) => request.url().includes('/api/route?'));
     await page.locator('#find-route').click();
@@ -56,6 +58,7 @@ test('phone city selection remembers a manual city and keeps it outside supporte
   await expect(page.locator('.map-region')).toHaveAttribute('data-map-ready', 'true');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   await page.screenshot({ path: '/tmp/scenic-routes-luxembourg-phone.png', fullPage: true });
+  await page.locator('.city-picker > summary').click();
   await page.locator('#city-select').selectOption('amsterdam');
   await expect(page.locator('#suggestions .suggestion')).toHaveCount(3);
   await expect(page.locator('#find-route')).toBeDisabled();
@@ -76,8 +79,10 @@ test('switching cities discards a pending street-score layer', async ({ page, co
     await route.fulfill({ json: { type: 'FeatureCollection', features: [] } }).catch(() => {});
   });
   const request = page.waitForRequest('**/api/niceness.geojson?city=athens');
+  await page.locator('.map-layers > summary').click();
   await page.locator('#heatmap-toggle').click();
   await request;
+  await page.locator('.city-picker > summary').click();
   await page.locator('#city-select').selectOption('amsterdam');
   finish();
   await expect(page.locator('.map-region')).toHaveAttribute(
@@ -148,6 +153,6 @@ for (const [width, height] of [
     await expect(page.locator('#route-results')).toBeVisible();
     expect(new URL(routeRequests[0]).searchParams.get('from')).toBe('37.9767,23.7206');
     expect(new URL(routeRequests[0]).searchParams.get('to')).toBe('37.9685,23.7286');
-    await expect(page.locator('#to-input')).toHaveValue('Acropolis Museum, Athens');
+    await expect(page.locator('.walk-summary')).toContainText('Acropolis Museum, Athens');
   });
 }

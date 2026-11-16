@@ -25,7 +25,7 @@ interface Events {
   failure: (failed: boolean) => void;
   report: (message: string, error?: boolean) => void;
 }
-// Above the route-fit cap of 16, so a mobile overview always starts with dots.
+// Above both route-fit caps, so every overview starts with quiet landmark dots.
 const PLACE_NUMBER_ZOOM = 16.5;
 const empty = (): FeatureCollection<LineString> => ({ type: 'FeatureCollection', features: [] });
 const feature = (geometry: LineString) => ({ type: 'Feature' as const, geometry, properties: {} });
@@ -259,9 +259,19 @@ export function createWalkingMap(container: HTMLElement, initial: MapSnapshot, e
       (bounds, point) => bounds.extend(point),
       new maplibregl.LngLatBounds(coordinates[0], coordinates[0]),
     );
+    const desktop = window.matchMedia('(min-width: 960px)').matches;
+    const padding =
+      desktop && snapshot.route
+        ? {
+            top: Math.min(140, Math.max(75, container.clientHeight * 0.2)),
+            bottom: Math.min(140, Math.max(95, container.clientHeight * 0.2)),
+            left: Math.min(140, Math.max(65, container.clientWidth * 0.14)),
+            right: Math.min(140, Math.max(65, container.clientWidth * 0.14)),
+          }
+        : { top: 75, bottom: 95, left: 45, right: 65 };
     map.fitBounds(bounds, {
-      padding: { top: 75, bottom: 95, left: 45, right: 65 },
-      maxZoom: 16,
+      padding,
+      maxZoom: desktop && snapshot.route ? 15.5 : 16,
       duration: animate ? duration() : 0,
     });
   }

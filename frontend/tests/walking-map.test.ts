@@ -364,3 +364,32 @@ it('switches overview detail at the number threshold and clears the zoom state o
   fake.handlers.zoom();
   expect(container.classList.contains('places-zoomed-out')).toBe(false);
 });
+
+it('fits desktop results with city context and keeps every place in the overview', () => {
+  const { instance, container } = setup();
+  Object.defineProperty(container, 'clientWidth', { value: 1000 });
+  Object.defineProperty(container, 'clientHeight', { value: 700 });
+  instance.update({
+    points: [
+      [23.72, 37.97],
+      [23.74, 37.98],
+    ],
+    route: routeFixture(),
+    editable: false,
+    selection: 'scenic',
+    active: 0,
+    bbox: [23.68, 37.94, 23.78, 38.01],
+  });
+  expect(fake.map.fitBounds).toHaveBeenLastCalledWith(expect.anything(), {
+    padding: { top: 140, bottom: 140, left: 140, right: 140 },
+    maxZoom: 15.5,
+    duration: 0,
+  });
+  const places = fake.createdMarkers.filter((marker) =>
+    marker.element.classList.contains('place-pin'),
+  );
+  expect(places).toHaveLength(routeFixture().scenic.pois.length);
+  expect(container.classList.contains('places-zoomed-out')).toBe(true);
+  expect(places.every((marker) => marker.element.className === 'place-pin')).toBe(true);
+  instance.destroy();
+});

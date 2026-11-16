@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import AtlasIcon from './components/AtlasIcon.vue';
 import PlannerControls from './components/PlannerControls.vue';
 import CalculateWalk from './components/CalculateWalk.vue';
@@ -7,7 +7,7 @@ import MapView from './components/MapView.vue';
 import EndpointSearch from './components/EndpointSearch.vue';
 import RouteResults from './components/RouteResults.vue';
 import { usePlanner } from './usePlanner';
-import type { Endpoint, Place, SearchPlace } from './types';
+import type { Endpoint, Example, Place, SearchPlace } from './types';
 
 const {
   cities,
@@ -63,7 +63,27 @@ const orderedExamples = computed(() =>
     : examples.value,
 );
 const mapView = ref<InstanceType<typeof MapView>>();
-const panelContent = ref<HTMLElement>();
+const plannerPanel = ref<HTMLElement>();
+const cityPicker = ref<HTMLDetailsElement>();
+async function editWalk() {
+  changeRoute();
+  await nextTick();
+  document.querySelector<HTMLInputElement>('#from-input')?.focus();
+}
+async function resetWalk() {
+  reset();
+  await nextTick();
+  document.querySelector<HTMLInputElement>('#from-input')?.focus();
+}
+async function chooseSuggestedWalk(example: Example) {
+  chooseExample(example);
+  await nextTick();
+  document.querySelector<HTMLElement>('#find-route')?.focus({ preventScroll: true });
+}
+function selectCity(event: Event) {
+  setCity((event.target as HTMLSelectElement).value);
+  if (cityPicker.value) cityPicker.value.open = false;
+}
 const selectedPlace = ref<Place['id'] | null>(null);
 watch(
   route,
@@ -72,7 +92,8 @@ watch(
       selectedPlace.value = null;
       return;
     }
-    panelContent.value?.scrollTo({ top: 0 });
+    plannerPanel.value?.scrollTo({ top: 0 });
+    document.querySelector<HTMLElement>('#route-results h2')?.focus({ preventScroll: true });
     if (window.matchMedia('(max-width: 959px)').matches && window.scrollY > 180) {
       mapView.value?.reveal();
     }
@@ -109,205 +130,219 @@ function useStartingLocation() {
         ><span class="brand-mark"><AtlasIcon name="arrow" /></span>
         <h1>Scenic Routes</h1></a
       >
-      <div class="city-controls">
-        <label class="city-label" for="city-select"
-          >City
-          <select
-            id="city-select"
-            :value="cityId"
-            @change="setCity(($event.target as HTMLSelectElement).value)"
-          >
-            <option v-for="item in cities" :key="item.id" :value="item.id">
-              {{ item.name }}{{ item.available === false ? ' (data unavailable)' : '' }}
-            </option>
-          </select>
-        </label>
-        <button
-          type="button"
-          class="location-button"
-          :disabled="locationBusy"
-          @click="locate(false)"
-        >
-          <AtlasIcon name="locate" /><span>{{ locationBusy ? 'Locating…' : 'Find my city' }}</span>
-        </button>
-        <p class="location-status" role="status">{{ locationMessage || city.coverageLabel }}</p>
-      </div>
-    </header>
-    <section class="itinerary" aria-label="Start and destination">
-      <div class="endpoint-cell">
-        <EndpointSearch
-          :index="0"
-          :value="labels[0]"
-          :location-busy="startLocationBusy"
-          :address-busy="addresses[0].busy"
-          :address-message="addresses[0].message"
-          v-bind="searches[0]"
-          @edit="edit(0, $event)"
-          @focus="active = 0"
-          @dismiss="clearSearch(0)"
-          @search="search(0)"
-          @select="choosePlace(0, $event)"
-          @locate="useStartingLocation"
-        />
-      </div>
-      <button
-        type="button"
-        id="swap"
-        class="swap-button"
-        aria-label="Swap start and destination"
-        title="Swap start and destination"
-        @click="swap"
-      >
-        <AtlasIcon name="swap" />
-      </button>
-      <div class="endpoint-cell">
-        <EndpointSearch
-          :index="1"
-          :value="labels[1]"
-          :address-busy="addresses[1].busy"
-          :address-message="addresses[1].message"
-          v-bind="searches[1]"
-          @edit="edit(1, $event)"
-          @focus="active = 1"
-          @dismiss="clearSearch(1)"
-          @search="search(1)"
-          @select="choosePlace(1, $event)"
-        />
-      </div>
-      <div class="itinerary-note">
-        <AtlasIcon name="walk" /><span>A little further.<br /><strong>A better walk.</strong></span>
-      </div>
-    </section>
-    <PlannerControls
-      :detour="detour"
-      :percent="percent"
-      :selection="selection"
-      @selection="selection = $event"
-      @detour="setDetour"
-    />
-    <CalculateWalk
-      :busy="busy"
-      :status="status"
-      :has-calculated="hasCalculated"
-      :can-calculate="canCalculate"
-      @find="findRoute"
-    />
-    <MapView
-      :key="cityId"
-      :city="city"
-      ref="mapView"
-      :points="points"
-      :current-location="currentLocation"
-      :editable="!route && !busy"
-      :route="route"
-      :selection="selection"
-      :bbox="bbox"
-      :active="active"
-      :hint="hint"
-      :select="selectMapPoint"
-      @report="report"
-      @drag-start="startDrag"
-      @change-route="changeRoute"
-      @place="selectedPlace = $event"
-    />
-    <aside class="panel" aria-label="Plan a scenic walk">
-      <div ref="panelContent" class="panel-content">
-        <div v-if="!route" class="planner-intro">
-          <div class="section-heading">
-            <h2>Plan a walk</h2>
-            <AtlasIcon name="walk" />
-          </div>
-          <p>Choose two places. Find a pleasant way between them.</p>
-        </div>
-        <RouteResults
-          :route="route"
-          :selection="selection"
-          :selected-place="selectedPlace"
-          @selection="selection = $event"
-          @reset="reset"
-          @place="inspectPlace"
-        />
-
-        <section
-          class="suggestions"
-          id="suggestions"
-          v-if="!route"
-          aria-labelledby="suggestions-title"
-        >
-          <div class="section-heading">
-            <h2 id="suggestions-title">Try a city walk</h2>
-            <AtlasIcon name="walk" />
-          </div>
+      <details ref="cityPicker" class="city-picker">
+        <summary :title="city.name">{{ city.name }}</summary>
+        <div class="city-controls">
+          <label class="city-label" for="city-select"
+            >City
+            <select id="city-select" :value="cityId" @change="selectCity">
+              <option v-for="item in cities" :key="item.id" :value="item.id">
+                {{ item.name }}{{ item.available === false ? ' (data unavailable)' : '' }}
+              </option>
+            </select>
+          </label>
           <button
-            v-for="(example, index) in orderedExamples.slice(0, 3)"
-            :key="example.title"
             type="button"
-            class="suggestion"
-            :disabled="!city.available"
-            :data-example="examples.indexOf(example)"
-            @click="chooseExample(example)"
+            class="location-button"
+            :disabled="locationBusy"
+            @click="locate(false)"
           >
-            <span class="suggestion-number">{{ String(index + 1).padStart(2, '0') }}</span>
-            <span
-              ><strong>{{ example.title }}</strong
-              ><small>{{ example.names.join(' → ') }}</small></span
-            >
-            <AtlasIcon name="arrow" />
+            <AtlasIcon name="locate" /><span>{{
+              locationBusy ? 'Locating…' : 'Find my city'
+            }}</span>
           </button>
-          <details v-if="examples.length > 3" class="extra-walks">
-            <summary>
-              {{ examples.length - 3 === 2 ? 'Two' : examples.length - 3 }} more city walks
-            </summary>
+        </div>
+      </details>
+    </header>
+    <p v-if="locationMessage" class="location-status" role="status">{{ locationMessage }}</p>
+    <div class="workspace" :class="{ 'showing-results': route }">
+      <aside ref="plannerPanel" class="panel" :aria-label="route ? 'Your walk' : 'Plan a walk'">
+        <div class="panel-content">
+          <div v-if="!route" class="planner-intro"><h2>Plan a walk</h2></div>
+          <section v-if="!route" class="itinerary" aria-label="Start and destination">
+            <div class="endpoint-cell">
+              <EndpointSearch
+                :index="0"
+                :value="labels[0]"
+                :location-busy="startLocationBusy"
+                :address-busy="addresses[0].busy"
+                :address-message="addresses[0].message"
+                v-bind="searches[0]"
+                @edit="edit(0, $event)"
+                @focus="active = 0"
+                @dismiss="clearSearch(0)"
+                @search="search(0)"
+                @select="choosePlace(0, $event)"
+                @locate="useStartingLocation"
+              />
+            </div>
             <button
-              v-for="(example, index) in orderedExamples.slice(3)"
+              type="button"
+              id="swap"
+              class="swap-button"
+              aria-label="Swap start and destination"
+              title="Swap start and destination"
+              @click="swap"
+            >
+              <AtlasIcon name="swap" />
+            </button>
+            <div class="endpoint-cell">
+              <EndpointSearch
+                :index="1"
+                :value="labels[1]"
+                :address-busy="addresses[1].busy"
+                :address-message="addresses[1].message"
+                v-bind="searches[1]"
+                @edit="edit(1, $event)"
+                @focus="active = 1"
+                @dismiss="clearSearch(1)"
+                @search="search(1)"
+                @select="choosePlace(1, $event)"
+              />
+            </div>
+          </section>
+          <PlannerControls
+            v-if="!route"
+            :detour="detour"
+            :percent="percent"
+            :selection="selection"
+            @selection="selection = $event"
+            @detour="setDetour"
+          />
+          <CalculateWalk
+            v-if="!route"
+            :busy="busy"
+            :status="status"
+            :has-calculated="hasCalculated"
+            :can-calculate="canCalculate"
+            @find="findRoute"
+          />
+          <section v-if="route" class="walk-summary" aria-label="Walk endpoints">
+            <div>
+              <span class="summary-letter">A</span><span>{{ labels[0] }}</span>
+            </div>
+            <div>
+              <span class="summary-letter">B</span><span>{{ labels[1] }}</span>
+            </div>
+            <button id="change-route" type="button" class="text-button" @click="editWalk">
+              Edit walk
+            </button>
+          </section>
+          <RouteResults
+            v-if="route"
+            :route="route"
+            :selection="selection"
+            :selected-place="selectedPlace"
+            @selection="selection = $event"
+            @reset="resetWalk"
+            @place="inspectPlace"
+          />
+
+          <p
+            v-if="route"
+            id="status"
+            class="status results-status"
+            :class="{
+              error: status.error,
+              'sr-only': status.message.startsWith('Your walk is ready.'),
+            }"
+            role="status"
+          >
+            {{ status.message }}
+          </p>
+          <details
+            class="suggestions"
+            id="suggestions"
+            v-if="!route && !points.some(Boolean)"
+            aria-labelledby="suggestions-title"
+          >
+            <summary id="suggestions-title">Try a city walk</summary>
+            <button
+              v-for="(example, index) in orderedExamples.slice(0, 3)"
               :key="example.title"
               type="button"
               class="suggestion"
               :disabled="!city.available"
               :data-example="examples.indexOf(example)"
-              @click="chooseExample(example)"
+              @click="chooseSuggestedWalk(example)"
             >
-              <span class="suggestion-number">{{ String(index + 4).padStart(2, '0') }}</span>
+              <span class="suggestion-number">{{ String(index + 1).padStart(2, '0') }}</span>
               <span
                 ><strong>{{ example.title }}</strong
                 ><small>{{ example.names.join(' → ') }}</small></span
               >
               <AtlasIcon name="arrow" />
             </button>
-          </details>
-        </section>
-
-        <footer class="panel-footer">
-          <span class="footer-city">{{ city.name.toUpperCase() }} / {{ city.localName }}</span>
-          <p>{{ city.coverageLabel }} · Public paths · Stairs possible</p>
-          <details>
-            <summary>About this map</summary>
-            <p>
-              Scenic scores combine pedestrian streets, culture, greenery, squares, archaeology, and
-              lower traffic exposure. They are estimates from mapped features, not live street
-              conditions.
-            </p>
-            <p>
-              Routes compare public walking paths between nearby junctions. Opening hours and access
-              may change. The shortest route can also be the nicest.
-            </p>
-            <p>
-              Map ©
-              <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer"
-                >OpenStreetMap contributors</a
+            <details v-if="examples.length > 3" class="extra-walks">
+              <summary>
+                {{ examples.length - 3 === 2 ? 'Two' : examples.length - 3 }} more city walks
+              </summary>
+              <button
+                v-for="(example, index) in orderedExamples.slice(3)"
+                :key="example.title"
+                type="button"
+                class="suggestion"
+                :disabled="!city.available"
+                :data-example="examples.indexOf(example)"
+                @click="chooseSuggestedWalk(example)"
               >
-              · <a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a>.
-              Search is submitted to Nominatim only when you press search.
-              <a
-                href="https://operations.osmfoundation.org/policies/nominatim/"
-                target="_blank"
-                rel="noreferrer"
-                >Search policy</a
-              >.
-            </p>
+                <span class="suggestion-number">{{ String(index + 4).padStart(2, '0') }}</span>
+                <span
+                  ><strong>{{ example.title }}</strong
+                  ><small>{{ example.names.join(' → ') }}</small></span
+                >
+                <AtlasIcon name="arrow" />
+              </button>
+            </details>
           </details>
-        </footer>
-      </div>
-    </aside>
+        </div>
+      </aside>
+      <MapView
+        :key="cityId"
+        :city="city"
+        ref="mapView"
+        :points="points"
+        :current-location="currentLocation"
+        :editable="!route && !busy"
+        :route="route"
+        :selection="selection"
+        :bbox="bbox"
+        :active="active"
+        :hint="hint"
+        :select="selectMapPoint"
+        @report="report"
+        @drag-start="startDrag"
+        @place="selectedPlace = $event"
+      />
+    </div>
+    <footer class="panel-footer">
+      <span class="footer-city">{{ city.coverageLabel }}</span>
+      <details>
+        <summary>About this map</summary>
+        <p>
+          Scenic scores combine pedestrian streets, culture, greenery, squares, archaeology, and
+          lower traffic exposure. They are estimates from mapped features, not live street
+          conditions.
+        </p>
+        <p>
+          Routes compare public walking paths between nearby junctions. Opening hours and access may
+          change. The shortest route can also be the nicest.
+        </p>
+        <p>
+          Map ©
+          <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer"
+            >OpenStreetMap contributors</a
+          >
+          · <a href="https://openfreemap.org" target="_blank" rel="noreferrer">OpenFreeMap</a>.
+          Search is submitted to Nominatim only when you press search.
+          <a
+            href="https://operations.osmfoundation.org/policies/nominatim/"
+            target="_blank"
+            rel="noreferrer"
+            >Search policy</a
+          >.
+        </p>
+      </details>
+    </footer>
   </main>
 </template>

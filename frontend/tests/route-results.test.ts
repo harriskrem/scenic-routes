@@ -8,7 +8,7 @@ it('shows selected-route places, traits and warnings and resets expansion on rou
   const wrapper = mount(RouteResults, {
     props: { route, selection: 'scenic', selectedPlace: null },
   });
-  expect(wrapper.findAll('#places-list button')).toHaveLength(8);
+  expect(wrapper.findAll('#places-list button')).toHaveLength(3);
   expect(wrapper.get('#warning-list').text()).toContain('Scenic stairs');
   expect(wrapper.get('#route-traits').text()).toContain('Patches of green');
   await wrapper.setProps({ selectedPlace: 'scenic-9' });
@@ -24,7 +24,7 @@ it('shows selected-route places, traits and warnings and resets expansion on rou
   expect(wrapper.get('#warning-list').text()).toBe('Direct gate');
   expect(wrapper.get('#route-traits').text()).toBe('');
   await wrapper.setProps({ selection: 'scenic' });
-  expect(wrapper.findAll('#places-list button')).toHaveLength(8);
+  expect(wrapper.findAll('#places-list button')).toHaveLength(3);
 });
 
 it('explains empty places and identical routes', () => {
@@ -36,4 +36,17 @@ it('explains empty places and identical routes', () => {
   });
   expect(wrapper.get('#places-list').text()).toContain('No named places');
   expect(wrapper.get('#route-benefit').text()).toContain('The direct way');
+});
+
+it('expands and collapses the three-place preview and reveals a selected fourth place', async () => {
+  const wrapper = mount(RouteResults, {
+    props: { route: routeFixture(), selection: 'scenic', selectedPlace: null },
+  });
+  await wrapper.get('#show-more').trigger('click');
+  expect(wrapper.findAll('#places-list button')).toHaveLength(10);
+  await wrapper.get('#show-more').trigger('click');
+  expect(wrapper.findAll('#places-list button')).toHaveLength(3);
+  await wrapper.setProps({ selectedPlace: 'scenic-3' });
+  expect(wrapper.findAll('#places-list button')).toHaveLength(10);
+  expect(wrapper.findAll('#places-list button')[3].attributes('aria-pressed')).toBe('true');
 });

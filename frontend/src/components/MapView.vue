@@ -12,9 +12,11 @@ import type {
   RouteSelection,
 } from '../types';
 import type { MapSnapshot, WalkingMap } from '../walkingMap';
+import { DEFAULT_THEME, type Theme } from '../useTheme';
 
 const props = defineProps<{
   city?: City;
+  theme?: Theme;
   points: Points;
   currentLocation?: Coordinates | null;
   editable: boolean;
@@ -38,6 +40,7 @@ const heatmapBusy = ref(false);
 let map: WalkingMap | undefined;
 let disposed = false;
 const snapshot = (): MapSnapshot => ({
+  theme: props.theme ?? DEFAULT_THEME,
   cityId: props.city?.id ?? 'athens',
   center: props.city?.center,
   zoom: props.city?.zoom,
@@ -86,6 +89,7 @@ watch(
     props.bbox,
     props.active,
     props.editable,
+    props.theme,
   ],
   () => map?.update(snapshot()),
   { flush: 'sync' },

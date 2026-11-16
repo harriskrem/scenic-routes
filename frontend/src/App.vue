@@ -7,6 +7,7 @@ import MapView from './components/MapView.vue';
 import EndpointSearch from './components/EndpointSearch.vue';
 import RouteResults from './components/RouteResults.vue';
 import { usePlanner } from './usePlanner';
+import { useTheme } from './useTheme';
 import type { Endpoint, Example, Place, SearchPlace } from './types';
 
 const {
@@ -51,6 +52,7 @@ const {
   chooseExample,
   loadHealth,
 } = usePlanner();
+const { theme, setTheme } = useTheme();
 const orderedExamples = computed(() =>
   cityId.value === 'athens'
     ? [
@@ -300,6 +302,7 @@ function useStartingLocation() {
       <MapView
         :key="cityId"
         :city="city"
+        :theme="theme"
         ref="mapView"
         :points="points"
         :current-location="currentLocation"
@@ -316,6 +319,17 @@ function useStartingLocation() {
       />
     </div>
     <footer class="panel-footer">
+      <label class="theme-picker" for="theme-select">
+        Theme
+        <select
+          id="theme-select"
+          :value="theme"
+          @change="setTheme(($event.target as HTMLSelectElement).value)"
+        >
+          <option value="city-stickers">City Stickers · Pink</option>
+          <option value="street-atlas">Street Atlas</option>
+        </select>
+      </label>
       <span class="footer-city">{{ city.coverageLabel }}</span>
       <details>
         <summary>About this map</summary>

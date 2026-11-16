@@ -225,12 +225,12 @@ h1 {
   place-items: center;
   flex: 0 0 32px;
   height: 36px;
-  background: var(--route);
-  color: var(--surface);
+  background: var(--endpoint-background, var(--route));
+  color: var(--endpoint-ink, var(--surface));
   font-size: 1.5rem;
   font-weight: 700;
   font-family: var(--display);
-  border: 1px solid var(--route-deep);
+  border: 1px solid var(--endpoint-border, var(--route-deep));
 }
 .input-wrap {
   flex: 1;
@@ -627,10 +627,10 @@ input[type='range'] {
 .map-pin {
   width: 36px;
   height: 40px;
-  background: var(--route);
-  color: var(--surface);
-  border: 2px solid var(--surface);
-  outline: 1px solid var(--route-deep);
+  background: var(--endpoint-background, var(--route));
+  color: var(--endpoint-ink, var(--surface));
+  border: 2px solid var(--endpoint-border, var(--surface));
+  outline: 1px solid var(--endpoint-border, var(--route-deep));
   display: grid;
   place-items: center;
   font: 700 1.5rem/1 var(--display);
@@ -1286,9 +1286,9 @@ input[type='range'] {
     position: absolute;
     inset: 6px 8px;
     z-index: -1;
-    background: var(--route);
-    border: 2px solid var(--surface);
-    outline: 1px solid var(--route-deep);
+    background: var(--endpoint-background, var(--route));
+    border: 2px solid var(--endpoint-border, var(--surface));
+    outline: 1px solid var(--endpoint-border, var(--route-deep));
   }
   .place-badge {
     width: 24px;

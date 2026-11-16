@@ -2,6 +2,7 @@ import { createApp, createSSRApp } from 'vue';
 import App from './App.vue';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import '../style.css';
+import '../themes.css';
 
 const root = document.getElementById('app');
 if (!root) throw new Error('The app container is missing.');

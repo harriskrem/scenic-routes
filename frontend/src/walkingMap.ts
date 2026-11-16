@@ -3,9 +3,11 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import type { GeoJSONSource, Marker, Popup } from 'maplibre-gl';
 import type { FeatureCollection, LineString } from 'geojson';
 import { json, errorMessage } from './api';
+import { DEFAULT_THEME, themeRouteColors, type Theme } from './useTheme';
 import type { Bbox, Coordinates, Endpoint, Place, Points, Route, RouteSelection } from './types';
 
 export interface MapSnapshot {
+  theme?: Theme;
   cityId?: string;
   center?: Coordinates;
   zoom?: number;
@@ -303,7 +305,7 @@ export function createWalkingMap(container: HTMLElement, initial: MapSnapshot, e
       type: 'line',
       source: 'scenic',
       layout: { 'line-join': 'round', 'line-cap': 'round' },
-      paint: { 'line-color': '#d93b20', 'line-width': 5 },
+      paint: { 'line-color': themeRouteColors[snapshot.theme ?? DEFAULT_THEME], 'line-width': 5 },
     });
     map.addLayer({
       id: 'connector-lines',
@@ -351,6 +353,7 @@ export function createWalkingMap(container: HTMLElement, initial: MapSnapshot, e
   return {
     update(next: MapSnapshot) {
       if (disposed) return;
+      const changedTheme = snapshot.theme !== next.theme;
       const changedRoute = snapshot.route !== next.route;
       const changedSelection = snapshot.selection !== next.selection;
       const changedBounds = snapshot.bbox !== next.bbox;
@@ -359,6 +362,12 @@ export function createWalkingMap(container: HTMLElement, initial: MapSnapshot, e
           point?.[0] !== next.points[index]?.[0] || point?.[1] !== next.points[index]?.[1],
       );
       snapshot = next;
+      if (ready && changedTheme)
+        map.setPaintProperty(
+          'scenic-line',
+          'line-color',
+          themeRouteColors[next.theme ?? DEFAULT_THEME],
+        );
       syncMarkers();
       if (changedRoute || changedPoints || changedSelection)
         drawRoute(changedRoute || changedPoints);

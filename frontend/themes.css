@@ -1,0 +1,160 @@
+/* A quiet, persistent choice in the footer; native select keeps keyboard support. */
+.theme-picker {
+  float: right;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin-left: 16px;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+.theme-picker select {
+  max-width: 160px;
+  min-height: 32px;
+  padding: 4px 20px 4px 8px;
+  font-size: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--paper);
+  cursor: pointer;
+}
+.panel-footer {
+  display: flow-root;
+}
+@media (max-width: 599px) {
+  .theme-picker select {
+    max-width: 210px;
+    min-height: 44px;
+    font-size: 1rem;
+  }
+  .theme-picker {
+    float: none;
+    display: flex;
+    justify-content: space-between;
+    margin: 0 0 4px;
+  }
+}
+
+/* City Stickers: pink support surfaces, yellow actions, magenta route. */
+:root[data-theme='city-stickers'] {
+  --canvas: oklch(97% 0.018 350);
+  --masthead: oklch(87% 0.085 350);
+  --paper: oklch(93% 0.045 350);
+  --surface: oklch(98% 0.012 350);
+  --paper-deep: oklch(89% 0.065 350);
+  --ink: oklch(21% 0.035 330);
+  --muted: oklch(43% 0.035 330);
+  --line: oklch(65% 0.035 330);
+  --route: oklch(62.3% 0.246 352);
+  --route-deep: oklch(43% 0.18 350);
+  --warning: oklch(92% 0.17 98);
+  --focus: oklch(43% 0.18 350);
+  --body: 'Barlow Semi Condensed', 'Arial Narrow', sans-serif;
+  --display: 'Lilita One', 'Barlow Condensed', sans-serif;
+}
+/* Keep the tonal hierarchy visible at rest, not just on hover. */
+:root[data-theme='city-stickers'] body {
+  background: var(--canvas);
+}
+:root[data-theme='city-stickers'] .brand {
+  background: var(--masthead);
+}
+:root[data-theme='city-stickers'] :where(.planner-controls, .calculate-action) {
+  background: var(--paper);
+}
+:root[data-theme='city-stickers'] .panel-footer {
+  background: var(--paper-deep);
+}
+:root[data-theme='city-stickers'] :where(.theme-picker select, .route-option) {
+  background: var(--surface);
+}
+:root[data-theme='city-stickers'] .route-option:hover {
+  background: var(--paper-deep);
+}
+:root[data-theme='city-stickers'] :where(h1, h2, h3) {
+  text-transform: none;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+:root[data-theme='city-stickers'] h1 {
+  font-size: 2rem;
+}
+:root[data-theme='city-stickers'] h2 {
+  font-size: 1.5rem;
+}
+:root[data-theme='city-stickers'] h3 {
+  font-size: 1.25rem;
+}
+:root[data-theme='city-stickers']
+  :where(
+    .primary-button,
+    .route-option,
+    .point-badge,
+    .city-label select,
+    .theme-picker select,
+    .map-button,
+    .walk-warnings,
+    .maplibregl-popup-content
+  ) {
+  border-radius: 4px;
+}
+:root[data-theme='city-stickers'] .primary-button {
+  background: var(--warning);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  font-family: var(--display);
+  font-size: 1.25rem;
+  font-weight: 400;
+  line-height: 1.2;
+  box-shadow: 3px 3px 0 var(--ink);
+}
+:root[data-theme='city-stickers'] .primary-button:hover {
+  background: oklch(87% 0.17 98);
+}
+:root[data-theme='city-stickers'] .primary-button:disabled {
+  box-shadow: none;
+}
+:root[data-theme='city-stickers'] .selected-option,
+:root[data-theme='city-stickers'] .selected-option:hover {
+  background: var(--warning);
+  border-color: var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+:root[data-theme='city-stickers'] .comparison {
+  gap: 12px;
+}
+:root[data-theme='city-stickers'] :where(.point-badge, .map-pin) {
+  --endpoint-background: var(--route);
+  --endpoint-ink: var(--ink);
+  --endpoint-border: var(--ink);
+}
+:root[data-theme='city-stickers'] :where(.point-badge:not(.destination), .map-pin.start) {
+  --endpoint-background: var(--warning);
+}
+:root[data-theme='city-stickers'] .summary-letter {
+  color: var(--ink);
+}
+:root[data-theme='city-stickers'] :where(.point-badge, .map-pin) {
+  font-weight: 400;
+}
+:root[data-theme='city-stickers'] :where(.route-label, .route-option strong) {
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+:root[data-theme='city-stickers']
+  :where(.endpoint-form input, .city-picker > summary, .map-button, .walk-settings summary) {
+  font-weight: 600;
+}
+@media (max-width: 389px) {
+  :root[data-theme='city-stickers'] h1 {
+    font-size: 1.5rem;
+  }
+}
+
+@media (min-width: 600px) {
+  /* Match Atlas's logo-tile header height so switching does not resize the map. */
+  :root[data-theme='city-stickers'] .brand {
+    min-height: 60px;
+  }
+}

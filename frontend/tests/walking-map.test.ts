@@ -393,3 +393,41 @@ it('fits desktop results with city context and keeps every place in the overview
   expect(places.every((marker) => marker.element.className === 'place-pin')).toBe(true);
   instance.destroy();
 });
+
+it('changes the route color without refitting, replacing places or closing the selected popup', () => {
+  const { instance } = setup();
+  const route = routeFixture();
+  const snapshot: MapSnapshot = {
+    points: [
+      [23.72, 37.97],
+      [23.74, 37.98],
+    ],
+    route,
+    editable: false,
+    selection: 'scenic',
+    active: 0,
+    bbox: [23.68, 37.94, 23.78, 38.01],
+    theme: 'street-atlas',
+  };
+  instance.update(snapshot);
+  instance.showPlace(route.scenic.pois[0]);
+  const fits = fake.map.fitBounds.mock.calls.length;
+  const markerCount = fake.createdMarkers.length;
+  const popupRemovals = fake.popup.remove.mock.calls.length;
+  instance.update({ ...snapshot, theme: 'city-stickers' });
+  expect(fake.map.setPaintProperty).toHaveBeenLastCalledWith(
+    'scenic-line',
+    'line-color',
+    '#ed168d',
+  );
+  expect(fake.map.fitBounds).toHaveBeenCalledTimes(fits);
+  expect(fake.createdMarkers).toHaveLength(markerCount);
+  expect(fake.popup.remove).toHaveBeenCalledTimes(popupRemovals);
+  instance.update({ ...snapshot, theme: 'street-atlas' });
+  expect(fake.map.setPaintProperty).toHaveBeenLastCalledWith(
+    'scenic-line',
+    'line-color',
+    '#d93b20',
+  );
+  instance.destroy();
+});

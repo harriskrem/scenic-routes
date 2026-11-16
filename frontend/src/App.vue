@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import AtlasIcon from './components/AtlasIcon.vue';
+import LocationToast from './components/LocationToast.vue';
 import PlannerControls from './components/PlannerControls.vue';
 import CalculateWalk from './components/CalculateWalk.vue';
 import MapView from './components/MapView.vue';
@@ -86,6 +87,10 @@ function selectCity(event: Event) {
   setCity((event.target as HTMLSelectElement).value);
   if (cityPicker.value) cityPicker.value.open = false;
 }
+function findCity() {
+  if (cityPicker.value) cityPicker.value.open = false;
+  void locate(false);
+}
 const selectedPlace = ref<Place['id'] | null>(null);
 watch(
   route,
@@ -143,12 +148,7 @@ function useStartingLocation() {
               </option>
             </select>
           </label>
-          <button
-            type="button"
-            class="location-button"
-            :disabled="locationBusy"
-            @click="locate(false)"
-          >
+          <button type="button" class="location-button" :disabled="locationBusy" @click="findCity">
             <AtlasIcon name="locate" /><span>{{
               locationBusy ? 'Locating…' : 'Find my city'
             }}</span>
@@ -156,7 +156,7 @@ function useStartingLocation() {
         </div>
       </details>
     </header>
-    <p v-if="locationMessage" class="location-status" role="status">{{ locationMessage }}</p>
+    <LocationToast :message="locationMessage" :busy="locationBusy" />
     <div class="workspace" :class="{ 'showing-results': route }">
       <aside ref="plannerPanel" class="panel" :aria-label="route ? 'Your walk' : 'Plan a walk'">
         <div class="panel-content">

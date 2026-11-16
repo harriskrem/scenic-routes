@@ -191,10 +191,92 @@ h1 {
   font-size: 0.875rem;
   font-weight: 600;
 }
+.location-toast-region {
+  position: fixed;
+  top: max(84px, calc(env(safe-area-inset-top) + 12px));
+  inset-inline: 16px;
+  z-index: 7;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+.location-toast {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  max-width: min(100%, 420px);
+  padding: 6px 6px 6px 12px;
+  border: 2px solid var(--ink);
+  background: var(--surface);
+  pointer-events: auto;
+}
+.location-toast-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 32px;
+  height: 32px;
+  background: var(--warning);
+}
+.location-toast-icon .atlas-icon {
+  width: 20px;
+  height: 20px;
+}
+.location-toast-icon:where(.is-locating) .atlas-icon {
+  animation: location-pulse 1.4s ease-in-out infinite;
+}
 .location-status {
-  padding: 8px 12px;
-  font-size: 0.75rem;
-  color: var(--muted);
+  min-width: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.location-toast-dismiss {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  height: 44px;
+  margin-left: auto;
+}
+.location-toast-dismiss svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+.location-toast-enter-active,
+.location-toast-leave-active {
+  transition:
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms ease-out;
+}
+.location-toast-enter-from,
+.location-toast-leave-to {
+  opacity: 0;
+  transform: translateY(calc(-100% - 90px));
+}
+@keyframes location-pulse {
+  50% {
+    opacity: 0.4;
+    transform: scale(0.85);
+  }
+}
+@media (max-width: 389px) {
+  .location-toast-region {
+    top: max(64px, calc(env(safe-area-inset-top) + 12px));
+    inset-inline: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .location-toast-enter-active,
+  .location-toast-leave-active {
+    transition: none;
+  }
+  .location-toast-icon:where(.is-locating) .atlas-icon {
+    animation: none;
+  }
 }
 .itinerary {
   position: relative;

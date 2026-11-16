@@ -60,6 +60,13 @@
 :root[data-theme='city-stickers'] .brand {
   background: var(--masthead);
 }
+:root[data-theme='city-stickers'] .location-toast {
+  border-radius: 6px;
+  box-shadow: 3px 3px 0 var(--ink);
+}
+:root[data-theme='city-stickers'] .location-toast-icon {
+  border-radius: 3px;
+}
 :root[data-theme='city-stickers'] :where(.planner-controls, .calculate-action) {
   background: var(--paper);
 }

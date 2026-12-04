@@ -41,11 +41,18 @@ class Router:
         self.network.add_nodes_from(self.nodes)
         for u, neighbors in graph.adj.items():
             for v, edges in neighbors.items():
-                selected = [min(edges, key=lambda k: float(edges[k]["length"]) *
-                                (1 - beta * float(edges[k]["niceness"]))) for beta in BETAS]
-                costs = tuple(float(edges[key]["length"]) * (1 - beta * float(edges[key]["niceness"]))
-                              for beta, key in zip(BETAS, selected))
-                self.network.add_edge(u, v, costs=costs, keys=tuple(selected))
+                if len(edges) == 1:
+                    key, data = next(iter(edges.items()))
+                    length = float(data["length"])
+                    niceness = float(data["niceness"])
+                    keys = (key,) * len(BETAS)
+                    costs = tuple(length * (1 - beta * niceness) for beta in BETAS)
+                else:
+                    keys = tuple(min(edges, key=lambda k: float(edges[k]["length"]) *
+                                     (1 - beta * float(edges[k]["niceness"]))) for beta in BETAS)
+                    costs = tuple(float(edges[key]["length"]) * (1 - beta * float(edges[key]["niceness"]))
+                                  for beta, key in zip(BETAS, keys))
+                self.network.add_edge(u, v, costs=costs, keys=keys)
         # An instance-owned cache can be released when the city is evicted.
         self.candidates = lru_cache(maxsize=128)(self._candidates)
         self.paths = lru_cache(maxsize=512)(self._paths)

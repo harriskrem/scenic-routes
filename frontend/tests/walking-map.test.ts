@@ -129,6 +129,34 @@ function setup(
   return { instance, events, container };
 }
 
+it('fits the city before tiles load and a newly selected walk when they arrive', () => {
+  const { instance } = setup([null, null], null, false);
+  expect(fake.map.fitBounds).toHaveBeenLastCalledWith(
+    [
+      [23.68, 37.94],
+      [23.78, 38.01],
+    ],
+    { padding: 45, duration: 0 },
+  );
+  instance.update({
+    points: [
+      [23.72, 37.97],
+      [23.74, 37.98],
+    ],
+    route: routeFixture(),
+    editable: false,
+    selection: 'scenic',
+    active: 0,
+    bbox: [23.68, 37.94, 23.78, 38.01],
+  });
+  fake.handlers.load();
+  expect(fake.map.fitBounds).toHaveBeenLastCalledWith(
+    expect.anything(),
+    expect.objectContaining({ maxZoom: 15.5, duration: 0 }),
+  );
+  instance.destroy();
+});
+
 it('shows an already-known location when the map loads without selecting an endpoint', () => {
   const point: MapSnapshot['currentLocation'] = [23.73, 37.97];
   const { instance, events } = setup([null, null], point, false);

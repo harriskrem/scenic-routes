@@ -83,7 +83,7 @@ def load_runtime_file(path, expected_source):
                 raise ValueError('Invalid runtime edge record')
             data = {field: value for field, value in zip(EDGE_FIELDS, values) if value is not None}
             if 'geometry' in data:
-                data['geometry'] = from_wkb(data['geometry'])
+                data['geometry'] = from_wkb(bytes.fromhex(data['geometry']))
             graph.add_edge(u, v, key=key, **data)
         if (stream.read(1) or len(graph) != header['nodes']
                 or graph.number_of_edges() != header['edges']):

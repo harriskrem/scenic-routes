@@ -277,6 +277,9 @@ export function createWalkingMap(container: HTMLElement, initial: MapSnapshot, e
       duration: animate ? duration() : 0,
     });
   }
+  // Request the first tiles for the walk or city overview. The load handler
+  // refits in case the layout or the selected walk changes while tiles arrive.
+  fitView(false);
   map.on('load', () => {
     if (disposed) return;
     for (const name of ['fastest', 'scenic', 'connectors'])
